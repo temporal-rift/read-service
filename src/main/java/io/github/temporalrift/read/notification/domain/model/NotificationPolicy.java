@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.NullNode;
 import tools.jackson.databind.node.ObjectNode;
 
 public final class NotificationPolicy {
@@ -15,6 +16,7 @@ public final class NotificationPolicy {
     private static final String FACTION_FIELD = "faction";
     private static final String REASON_FIELD = "reason";
     private static final String SUPPRESSED_BY_FIELD = "suppressedBy";
+    private static final String STANDINGS_FIELD = "standings";
     private static final String CARRY_FORWARD_PROBABILITY_STATE_FIELD = "carryForwardProbabilityState";
 
     // Chain events carry the acting player's id, which would identify the Weavers faction holder before
@@ -104,8 +106,16 @@ public final class NotificationPolicy {
 
     /** Returns the event's safe public view without mutating the consumed payload. */
     public JsonNode publicPayloadFor(String eventType, JsonNode payload) {
+        if ("ScoresUpdated".equals(eventType)) {
+            return scoresUpdatedFor(payload, null);
+        }
+        if ("EraStandingsUpdated".equals(eventType)) {
+            return payload instanceof ObjectNode objectPayload
+                    ? publicStandings(objectPayload.deepCopy())
+                    : NullNode.getInstance();
+        }
         if (!(payload instanceof ObjectNode objectPayload)) {
-            return payload;
+            return payload.deepCopy();
         }
         var publicPayload = objectPayload.deepCopy();
         identityFieldsToRedact(eventType).forEach(publicPayload::remove);
@@ -115,6 +125,44 @@ public final class NotificationPolicy {
         return publicPayload;
     }
 
+    private static ObjectNode publicStandings(ObjectNode payload) {
+        payload.retain("gameId", "eraNumber", STANDINGS_FIELD);
+        removeContainers(payload, "gameId", "eraNumber");
+        if (payload.get(STANDINGS_FIELD) instanceof ArrayNode standings) {
+            for (var index = 0; index < standings.size(); index++) {
+                if (standings.get(index) instanceof ObjectNode standing) {
+                    standing.retain(PLAYER_ID_FIELD, "eraScore", "eligible", "eraAward", "matchPoints");
+                    removeContainers(standing, PLAYER_ID_FIELD, "eraScore", "eligible");
+                    retainFraction(standing, "eraAward");
+                    retainFraction(standing, "matchPoints");
+                } else {
+                    standings.setNull(index);
+                }
+            }
+        } else {
+            payload.remove(STANDINGS_FIELD);
+        }
+        return payload;
+    }
+
+    private static void retainFraction(ObjectNode standing, String field) {
+        if (standing.get(field) instanceof ObjectNode fraction) {
+            fraction.retain("numerator", "denominator");
+            removeContainers(fraction, "numerator", "denominator");
+        } else {
+            standing.remove(field);
+        }
+    }
+
+    private static void removeContainers(ObjectNode node, String... fields) {
+        for (var field : fields) {
+            var value = node.get(field);
+            if (value instanceof ObjectNode || value instanceof ArrayNode) {
+                node.remove(field);
+            }
+        }
+    }
+
     /**
      * Reshapes a ScoresUpdated payload for one viewer: an {@code updates} entry keeps its {@code faction},
      * {@code reason} and {@code suppressedBy} only when it belongs to {@code viewerPlayerId}; every other entry has
@@ -122,33 +170,24 @@ public final class NotificationPolicy {
      * {@code updates} array pass through unchanged.
      */
     public JsonNode scoresUpdatedFor(JsonNode payload, UUID viewerPlayerId) {
-        if (!(payload instanceof ObjectNode objectPayload)
-                || !(objectPayload.get(UPDATES_FIELD) instanceof ArrayNode updates)) {
-            return payload;
+        var view = payload.deepCopy();
+        if (view instanceof ObjectNode objectPayload && objectPayload.get(UPDATES_FIELD) instanceof ArrayNode updates) {
+            updates.forEach(update -> {
+                if (update instanceof ObjectNode entry && !belongsTo(entry, viewerPlayerId)) {
+                    // The credited reason identifies the faction just as the suppressed reason does.
+                    entry.remove(Set.of(FACTION_FIELD, REASON_FIELD, SUPPRESSED_BY_FIELD));
+                }
+            });
         }
-        var filtered = objectPayload.deepCopy();
-        var filteredUpdates = filtered.arrayNode();
-        updates.forEach(update -> filteredUpdates.add(viewOf(update, viewerPlayerId)));
-        filtered.set(UPDATES_FIELD, filteredUpdates);
-        return filtered;
-    }
-
-    private static JsonNode viewOf(JsonNode update, UUID viewerPlayerId) {
-        if (!(update instanceof ObjectNode objectUpdate) || belongsTo(objectUpdate, viewerPlayerId)) {
-            return update;
-        }
-        var redacted = objectUpdate.deepCopy();
-        redacted.remove(FACTION_FIELD);
-        redacted.remove(REASON_FIELD);
-        // Names the reason credited instead, which identifies the faction as much as the reason itself does.
-        redacted.remove(SUPPRESSED_BY_FIELD);
-        return redacted;
+        return view;
     }
 
     private static boolean belongsTo(ObjectNode update, UUID viewerPlayerId) {
+        var playerId = update.get(PLAYER_ID_FIELD);
         return viewerPlayerId != null
-                && update.hasNonNull(PLAYER_ID_FIELD)
-                && viewerPlayerId.toString().equals(update.get(PLAYER_ID_FIELD).asText());
+                && playerId != null
+                && playerId.isString()
+                && viewerPlayerId.toString().equalsIgnoreCase(playerId.asText());
     }
 
     public enum Delivery {

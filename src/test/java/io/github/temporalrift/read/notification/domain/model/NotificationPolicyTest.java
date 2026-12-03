@@ -226,4 +226,43 @@ class NotificationPolicyTest {
 
         assertThat(policy.scoresUpdatedFor(payload, UUID.randomUUID())).isEqualTo(payload);
     }
+
+    @Test
+    void scoresUpdatedPublicViewRedactsAndOwnerViewDoesNotAliasInput() {
+        var owner = UUID.fromString("12345678-1234-1234-1234-123456789abc");
+        var payload = objectMapper.readTree("""
+                {"updates":[{"playerId":"12345678-1234-1234-1234-123456789ABC",
+                             "faction":"WEAVERS","reason":"PRIVATE","suppressedBy":"OTHER_PRIVATE"}]}
+                """);
+
+        var publicEntry =
+                policy.publicPayloadFor("ScoresUpdated", payload).get("updates").get(0);
+        var ownerEntry = policy.scoresUpdatedFor(payload, owner).get("updates").get(0);
+        assertThat(publicEntry.has("faction")).isFalse();
+        assertThat(publicEntry.has("reason")).isFalse();
+        assertThat(publicEntry.has("suppressedBy")).isFalse();
+        assertThat(ownerEntry).isEqualTo(payload.get("updates").get(0));
+        assertThat(ownerEntry).isNotSameAs(payload.get("updates").get(0));
+    }
+
+    @Test
+    void eraStandingsBroadcastIncludesOnlyPublicContractFields() {
+        var payload = objectMapper.readTree("""
+                {"gameId":"game","eraNumber":1,"privateField":true,"standings":[
+                    {"playerId":"seat","eraScore":8,"eligible":true,"faction":"WEAVERS",
+                     "eraAward":{"numerator":1,"denominator":2,"reason":"PRIVATE"},
+                     "matchPoints":{"numerator":7,"denominator":2}}
+                ]}
+                """);
+        var expected = objectMapper.readTree("""
+                {"gameId":"game","eraNumber":1,"standings":[
+                    {"playerId":"seat","eraScore":8,"eligible":true,
+                     "eraAward":{"numerator":1,"denominator":2},
+                     "matchPoints":{"numerator":7,"denominator":2}}
+                ]}
+                """);
+
+        assertThat(policy.publicPayloadFor("EraStandingsUpdated", payload)).isEqualTo(expected);
+        assertThat(payload.get("standings").get(0).has("faction")).isTrue();
+    }
 }
