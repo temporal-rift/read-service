@@ -86,16 +86,8 @@ public record GamePlayer(
         return matchPoints == null ? this : withServedMatchPoints(null);
     }
 
-    /** The same seat showing {@code served} as its match points; the era is kept only while a value is shown. */
-    GamePlayer withServedMatchPoints(MatchPoints served) {
-        return new GamePlayer(
-                playerId,
-                score,
-                isConnected,
-                faction,
-                playerName,
-                seatIndex,
-                served,
-                served == null ? null : matchPointsEra);
+    /** Substitutes the value for a read response without attaching a standings era to it. */
+    public GamePlayer withServedMatchPoints(MatchPoints served) {
+        return new GamePlayer(playerId, score, isConnected, faction, playerName, seatIndex, served, null);
     }
 }

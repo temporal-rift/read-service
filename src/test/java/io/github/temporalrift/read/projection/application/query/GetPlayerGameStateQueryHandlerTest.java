@@ -2,6 +2,7 @@ package io.github.temporalrift.read.projection.application.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
@@ -837,6 +838,43 @@ class GetPlayerGameStateQueryHandlerTest {
         assertThat(result.declarationOpen()).isFalse();
         assertThat(result.declarationExpiresAt()).isNull();
         assertThat(result.myEligibleDeclarationModes()).isNull();
+    }
+
+    @Test
+    void get_endedEraPlacement_usesFinalScoresForEverySeatWithAResult() {
+        givenParticipantInPhase(Phase.GAME_ENDED, 2, null);
+        var secondPlayer = UUID.randomUUID();
+        var thirdPlayer = UUID.randomUUID();
+        var fourthPlayer = UUID.randomUUID();
+        given(gamePlayers.findByGameId(gameId))
+                .willReturn(List.of(
+                        new GamePlayer(playerId, 8, true, null).withMatchPoints(1, new MatchPoints(1, 1)),
+                        new GamePlayer(secondPlayer, 6, true, null),
+                        new GamePlayer(thirdPlayer, 5, true, null).withMatchPoints(1, new MatchPoints(1, 2)),
+                        new GamePlayer(fourthPlayer, 4, true, null).withMatchPoints(1, new MatchPoints(1, 1))));
+        given(victoryRules.findByGameId(gameId))
+                .willReturn(Optional.of(new VictoryRules(
+                        gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, null)));
+        var terminal = new TerminalResult(
+                gameId,
+                "ERA_LIMIT_REACHED",
+                List.of(),
+                List.of(
+                        new TerminalResult.TerminalScore(secondPlayer, "WEAVERS", 6, new MatchPoints(3, 2)),
+                        new TerminalResult.TerminalScore(playerId, "ERASERS", 8, new MatchPoints(5, 2)),
+                        new TerminalResult.TerminalScore(thirdPlayer, "PROPHETS", 5)));
+        given(terminalResults.findByGameId(gameId)).willReturn(Optional.of(terminal));
+
+        var result = handler.get(gameId, playerId);
+
+        assertThat(result.players())
+                .extracting(GamePlayer::matchPoints, GamePlayer::matchPointsEra)
+                .containsExactly(
+                        tuple(new MatchPoints(5, 2), null),
+                        tuple(new MatchPoints(3, 2), null),
+                        tuple(null, null),
+                        tuple(null, null));
+        assertThat(result.terminalResult()).isEqualTo(terminal);
     }
 
     @Test
