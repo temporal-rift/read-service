@@ -28,10 +28,8 @@ class JpaBlockedAnnihilationAdapter implements BlockedAnnihilationRepository {
 
     @Override
     public void saveIfAbsent(BlockedAnnihilation blocked) {
-        if (!repository.existsByGameIdAndPlayerIdAndEraNumberAndRoundNumber(
-                blocked.gameId(), blocked.playerId(), blocked.eraNumber(), blocked.roundNumber())) {
-            repository.save(BlockedAnnihilationEntity.fromDomain(UUID.randomUUID(), blocked));
-        }
+        repository.insertIfAbsent(
+                UUID.randomUUID(), blocked.gameId(), blocked.playerId(), blocked.eraNumber(), blocked.roundNumber());
     }
 
     @Override

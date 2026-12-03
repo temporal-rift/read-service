@@ -33,6 +33,16 @@ class GameHistoryKafkaConsumerTest {
     KafkaSkipMetrics skipMetrics;
 
     @Test
+    void missingEventTypeDoesNotClaimOrDispatch() {
+        var message = MessageBuilder.withPayload((Object) new byte[] {}).build();
+
+        consumer().handleGameEvent(message);
+        consumer().handleTimelineEvent(message);
+
+        verifyNoInteractions(processedEvents, applier);
+    }
+
+    @Test
     void supportedGameEvent_claimsThenDispatches() {
         var eventId = UUID.randomUUID();
         given(processedEvents.claim(eventId, "projection.game-history")).willReturn(true);

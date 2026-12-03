@@ -33,7 +33,7 @@ public record VictoryRules(
      */
     public GamePlayer publicView(GamePlayer player) {
         if (!isEraPlacement()) {
-            return player.withServedMatchPoints(null);
+            return player.withoutMatchPoints();
         }
         return player.matchPoints() == null ? player.withServedMatchPoints(MatchPoints.ZERO) : player;
     }

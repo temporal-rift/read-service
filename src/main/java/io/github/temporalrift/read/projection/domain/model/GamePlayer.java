@@ -1,5 +1,6 @@
 package io.github.temporalrift.read.projection.domain.model;
 
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -26,8 +27,8 @@ public record GamePlayer(
         if (seatIndex != null && seatIndex < 0) {
             throw new IllegalArgumentException("seatIndex must not be negative");
         }
-        if (matchPointsEra != null && matchPoints == null) {
-            throw new IllegalArgumentException("matchPointsEra requires matchPoints");
+        if (matchPointsEra != null && (matchPointsEra < 1 || matchPoints == null)) {
+            throw new IllegalArgumentException("matchPointsEra must be positive and requires matchPoints");
         }
     }
 
@@ -71,10 +72,18 @@ public record GamePlayer(
      * later era: standings are cumulative, so an older fact never moves a seat back.
      */
     public GamePlayer withMatchPoints(int eraNumber, MatchPoints value) {
+        Objects.requireNonNull(value, "match points must not be null");
+        if (eraNumber < 1) {
+            throw new IllegalArgumentException("standings era must be positive");
+        }
         if (matchPointsEra != null && eraNumber <= matchPointsEra) {
             return this;
         }
         return new GamePlayer(playerId, score, isConnected, faction, playerName, seatIndex, value, eraNumber);
+    }
+
+    public GamePlayer withoutMatchPoints() {
+        return matchPoints == null ? this : withServedMatchPoints(null);
     }
 
     /** The same seat showing {@code served} as its match points; the era is kept only while a value is shown. */

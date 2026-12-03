@@ -37,18 +37,6 @@ class BlockedAnnihilationEntity {
 
     protected BlockedAnnihilationEntity() {}
 
-    private BlockedAnnihilationEntity(UUID id, BlockedAnnihilation blocked) {
-        this.id = id;
-        this.gameId = blocked.gameId();
-        this.playerId = blocked.playerId();
-        this.eraNumber = blocked.eraNumber();
-        this.roundNumber = blocked.roundNumber();
-    }
-
-    static BlockedAnnihilationEntity fromDomain(UUID id, BlockedAnnihilation blocked) {
-        return new BlockedAnnihilationEntity(id, blocked);
-    }
-
     BlockedAnnihilation toDomain() {
         return new BlockedAnnihilation(gameId, playerId, eraNumber, roundNumber);
     }

@@ -274,8 +274,12 @@ class GetPlayerGameStateQueryHandlerTest {
     @Test
     void get_withoutVictoryRules_servesNone() {
         givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
+        given(gamePlayers.findByGameId(gameId))
+                .willReturn(List.of(new GamePlayer(playerId, 0, true, null).withMatchPoints(1, new MatchPoints(2, 1))));
 
-        assertThat(handler.get(gameId, playerId).victory()).isNull();
+        var result = handler.get(gameId, playerId);
+        assertThat(result.victory()).isNull();
+        assertThat(result.players()).extracting(GamePlayer::matchPoints).containsOnlyNulls();
     }
 
     @Test

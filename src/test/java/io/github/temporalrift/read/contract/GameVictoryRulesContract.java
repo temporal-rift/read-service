@@ -16,8 +16,12 @@ public abstract class GameVictoryRulesContract extends PortContract {
 
     @Test
     void eraPlacementRulesAreReadBackWithTheirAwardsInOrder() {
-        var rules =
-                new VictoryRules(gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 2, 1, 0), false, null);
+        var rules = new VictoryRules(
+                gameId,
+                VictoryRules.StandingsFormat.ERA_PLACEMENT,
+                List.of(1_000_000_003, 1_000_000_002, 1_000_000_001, 1_000_000_000),
+                false,
+                null);
 
         inTransaction(() -> port().saveIfAbsent(rules));
 

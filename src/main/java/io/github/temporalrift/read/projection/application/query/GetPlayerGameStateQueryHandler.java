@@ -155,7 +155,7 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
     private List<GamePlayer> publicPlayers(UUID gameId, VictoryRules victory) {
         var players = stores.gamePlayers().findByGameId(gameId);
         return victory == null
-                ? players
+                ? players.stream().map(GamePlayer::withoutMatchPoints).toList()
                 : players.stream().map(victory::publicView).toList();
     }
 

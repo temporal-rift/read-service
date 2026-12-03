@@ -6,10 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
 
+import io.github.temporalrift.read.projection.domain.model.CascadedEventReference;
 import io.github.temporalrift.read.projection.domain.model.EventOutcome;
 import io.github.temporalrift.read.projection.domain.model.GameHistoryProjection;
 import io.github.temporalrift.read.projection.domain.model.HistoryEventDefinition;
@@ -81,6 +83,27 @@ public abstract class GameHistoryContract extends PortContract {
                         .orElseThrow()
                         .cascadedEventReferences())
                 .hasSize(1);
+    }
+
+    @Test
+    void concurrentFirstFactsMergeIntoOneEra() throws Exception {
+        var firstEvent = UUID.randomUUID();
+        var secondEvent = UUID.randomUUID();
+        var first = CompletableFuture.runAsync(() -> inTransaction(() -> {
+            var history = port().findOrCreateForUpdate(gameId, 1);
+            port().save(history.recordCascade(firstEvent));
+        }));
+        var second = CompletableFuture.runAsync(() -> inTransaction(() -> {
+            var history = port().findOrCreateForUpdate(gameId, 1);
+            port().save(history.recordCascade(secondEvent));
+        }));
+        CompletableFuture.allOf(first, second).get(10, TimeUnit.SECONDS);
+
+        assertThat(inTransaction(
+                                () -> port().findByGameIdAndEraNumber(gameId, 1).orElseThrow())
+                        .cascadedEventReferences())
+                .extracting(CascadedEventReference::eventId)
+                .containsExactlyInAnyOrder(firstEvent, secondEvent);
     }
 
     private static GameHistoryProjection history(UUID gameId, int eraNumber) {

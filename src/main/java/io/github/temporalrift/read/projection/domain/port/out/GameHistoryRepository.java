@@ -11,6 +11,12 @@ public interface GameHistoryRepository {
 
     Optional<GameHistoryProjection> findByGameIdAndEraNumber(UUID gameId, int eraNumber);
 
+    /**
+     * Gets or initializes an era under an exclusive lock held until the surrounding transaction ends.
+     * Use this before merging a source fact so updates from either topic see all previously committed facts.
+     */
+    GameHistoryProjection findOrCreateForUpdate(UUID gameId, int eraNumber);
+
     /** @return an immutable snapshot ordered by ascending era number */
     List<GameHistoryProjection> findByGameId(UUID gameId);
 

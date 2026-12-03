@@ -3,6 +3,7 @@ package io.github.temporalrift.read.projection.infrastructure.adapter.in.kafka;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -43,7 +44,6 @@ import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.Ha
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.PlayerAbandonedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.PlayerDisconnectedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.ResolutionStartedPayload;
-import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.TimelineCollapsedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.TimelineStabilizedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.WinCondition;
@@ -149,14 +149,19 @@ class ProjectionEventApplier {
         if (victory == null) {
             return Optional.empty();
         }
-        if (victory.standingsFormat() == StandingsFormat.UNKNOWN) {
+        var format = switch (victory.standingsFormat()) {
+            case TOTAL -> VictoryRules.StandingsFormat.TOTAL;
+            case ERA_PLACEMENT -> VictoryRules.StandingsFormat.ERA_PLACEMENT;
+            case null, default -> null;
+        };
+        if (format == null) {
             log.warn(
                     "GameStarted for game {} carries an unknown standings format — omitting victory", payload.gameId());
             return Optional.empty();
         }
         return Optional.of(new VictoryRules(
                 payload.gameId(),
-                VictoryRules.StandingsFormat.valueOf(victory.standingsFormat().name()),
+                format,
                 victory.placementAwards(),
                 victory.normalVictory(),
                 victory.winScoreThreshold()));
@@ -411,6 +416,21 @@ class ProjectionEventApplier {
             log.warn("GameEnded already applied for game {} — skipping", payload.gameId());
             return;
         }
+        var finalScores = Objects.requireNonNull(payload.finalScores(), "finalScores are required").stream()
+                .map(score -> {
+                    Objects.requireNonNull(score, "final score entry is required");
+                    return new TerminalResult.TerminalScore(
+                            Objects.requireNonNull(score.playerId(), "final score playerId is required"),
+                            Objects.requireNonNull(score.faction(), "final score faction is required")
+                                    .name(),
+                            score.score(),
+                            score.matchPoints() == null
+                                    ? null
+                                    : new MatchPoints(
+                                            score.matchPoints().numerator(),
+                                            score.matchPoints().denominator()));
+                })
+                .toList();
         var eraNumber = existing.eraNumber();
         var cascadedEventIds = existing.cascadedEventIds();
         stores.gameProjections()
@@ -443,22 +463,8 @@ class ProjectionEventApplier {
         stores.detectedParadoxes().deleteByGameId(payload.gameId());
         stores.gameActiveEvents().deleteByGameId(payload.gameId());
         stores.gameChains().deleteByGameId(payload.gameId());
-        stores.terminalResults()
-                .saveEndReasonAndScores(
-                        payload.gameId(),
-                        payload.endReason(),
-                        payload.finalScores().stream()
-                                .map(score -> new TerminalResult.TerminalScore(
-                                        score.playerId(),
-                                        score.faction().name(),
-                                        score.score(),
-                                        score.matchPoints() == null
-                                                ? null
-                                                : new MatchPoints(
-                                                        score.matchPoints().numerator(),
-                                                        score.matchPoints().denominator())))
-                                .toList());
-        for (var finalScore : payload.finalScores()) {
+        stores.terminalResults().saveEndReasonAndScores(payload.gameId(), payload.endReason(), finalScores);
+        for (var finalScore : finalScores) {
             stores.gamePlayers()
                     .findByGameIdAndPlayerId(payload.gameId(), finalScore.playerId())
                     .ifPresent(existingPlayer ->
@@ -816,6 +822,9 @@ class ProjectionEventApplier {
     }
 
     void applyScoresUpdated(ScoresUpdatedPayload payload) {
+        if (lockGame(payload.gameId()).phase() == Phase.GAME_ENDED) {
+            return;
+        }
         for (var update : payload.updates()) {
             stores.gamePlayers()
                     .findByGameIdAndPlayerId(payload.gameId(), update.playerId())
@@ -827,16 +836,30 @@ class ProjectionEventApplier {
     // Public per-seat state like the score: every listed seat takes that era's cumulative value, which an older era's
     // fact never replaces. Find-or-create because the roster row may not exist yet under out-of-order delivery.
     void applyEraStandingsUpdated(EraStandingsUpdatedPayload payload) {
-        for (var standing : payload.standings()) {
-            var matchPoints = new MatchPoints(
-                    standing.matchPoints().numerator(), standing.matchPoints().denominator());
-            stores.gamePlayers()
-                    .save(
-                            payload.gameId(),
-                            findOrCreateGamePlayer(payload.gameId(), standing.playerId())
-                                    .withMatchPoints(payload.eraNumber(), matchPoints));
+        var projection = lockGame(payload.gameId());
+        if (projection.phase() == Phase.GAME_ENDED) {
+            return;
         }
-        touchRevision(payload.gameId());
+        var event = EraStandingsEvent.from(payload);
+        var changed = false;
+        for (var seat : event.seats()) {
+            var player = findOrCreateGamePlayer(event.gameId(), seat.standing().playerId());
+            var updated = player.withMatchPoints(event.eraNumber(), seat.cumulativePoints());
+            if (updated != player) {
+                stores.gamePlayers().save(event.gameId(), updated);
+                changed = true;
+            } else if (player.matchPointsEra() == event.eraNumber()
+                    && !player.matchPoints().equals(seat.cumulativePoints())) {
+                log.warn(
+                        "Conflicting cumulative standings for game {} era {} player {}",
+                        event.gameId(),
+                        event.eraNumber(),
+                        player.playerId());
+            }
+        }
+        if (changed) {
+            stores.gameProjections().save(projection);
+        }
     }
 
     // Only a blocked Annihilate tells the player anything new; the record is caller-scoped and attached to their own

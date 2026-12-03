@@ -3286,7 +3286,37 @@ class ProjectionEventApplierTest {
         applier.applyEraStandingsUpdated(
                 new EraStandingsUpdatedPayload(gameId, 1, List.of(standing(playerId, 4, 1, 1, 1, 1))));
 
-        then(gamePlayers).should().save(gameId, stored);
+        then(gamePlayers).should(never()).save(any(), any());
+        then(gameProjections).should(never()).save(any());
+    }
+
+    @Test
+    void malformedStandingsRejectTheWholeFactBeforeWritingAnySeat() {
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var payload = new EraStandingsUpdatedPayload(
+                gameId, 1, List.of(standing(first, 9, 2, 1, 2, 1), standing(second, 5, 1, 2, 1, 0)));
+
+        assertThatThrownBy(() -> applier.applyEraStandingsUpdated(payload))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("denominator");
+        then(gamePlayers).shouldHaveNoInteractions();
+        then(gameProjections).should(never()).save(any());
+    }
+
+    @Test
+    void endedGameIgnoresLateScoreAndStandingsUpdates() {
+        var playerId = UUID.randomUUID();
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.GAME_ENDED)));
+
+        applier.applyScoresUpdated(
+                new ScoresUpdatedPayload(gameId, 1, List.of(new ScoreUpdate(playerId, null, 2, "REASON", null, 6))));
+        applier.applyEraStandingsUpdated(
+                new EraStandingsUpdatedPayload(gameId, 1, List.of(standing(playerId, 4, 1, 1, 1, 1))));
+
+        then(gamePlayers).shouldHaveNoInteractions();
+        then(gameProjections).should(never()).save(any());
     }
 
     @Test

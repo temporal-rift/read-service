@@ -83,7 +83,7 @@ class GameHistoryKafkaConsumer {
 
     private String supportedEventType(Message<Object> message, Set<String> supportedTypes) {
         var eventType = MessageHeaders.asString(message, EVENT_TYPE_HEADER);
-        return supportedTypes.contains(eventType) ? eventType : null;
+        return eventType != null && supportedTypes.contains(eventType) ? eventType : null;
     }
 
     private void dispatchGameEvent(String eventType, Message<Object> message) {

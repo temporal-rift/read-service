@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
 import io.github.temporalrift.read.projection.domain.port.out.BlockedAnnihilationRepository;
@@ -28,8 +29,11 @@ class InMemoryBlockedAnnihilationAdapter implements BlockedAnnihilationRepositor
     }
 
     @Override
+    @Transactional
     public void saveIfAbsent(BlockedAnnihilation fact) {
-        blocked.putIfAbsent(fact.gameId(), RowKey.of(fact.playerId(), fact.eraNumber(), fact.roundNumber()), fact);
+        var key = RowKey.of(fact.playerId(), fact.eraNumber(), fact.roundNumber());
+        blocked.lock(fact.gameId(), key);
+        blocked.putIfAbsent(fact.gameId(), key, fact);
     }
 
     @Override

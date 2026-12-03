@@ -111,9 +111,11 @@ class GamePlayerEntity {
     }
 
     void setMatchPoints(MatchPoints matchPoints, Integer era) {
-        var stored = era == null ? null : matchPoints;
-        this.matchPointsEra = stored == null ? null : era;
-        this.matchPointsNumerator = stored == null ? null : stored.numerator();
-        this.matchPointsDenominator = stored == null ? null : stored.denominator();
+        if ((era == null) != (matchPoints == null)) {
+            throw new IllegalArgumentException("Persisted match points and their source era must be set together");
+        }
+        this.matchPointsEra = era;
+        this.matchPointsNumerator = matchPoints == null ? null : matchPoints.numerator();
+        this.matchPointsDenominator = matchPoints == null ? null : matchPoints.denominator();
     }
 }
