@@ -29,7 +29,8 @@ class GetGameHistoryQueryHandler implements GetGameHistoryUseCase {
                         history.resolvedOutcomes(),
                         history.paradoxesCascaded(),
                         history.cascadedEvents(),
-                        history.myHand(playerId)))
+                        history.myHand(playerId),
+                        history.standings()))
                 .toList();
         if (eras.isEmpty()) {
             throw new GameHistoryNotFoundException(gameId);

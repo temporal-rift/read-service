@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+  <!-- Each game's victory rules, written once from its start fact. -->
+  <changeSet id="030-create-game-victory-rules" author="read-service">
+    <createTable tableName="game_victory_rules">
+      <column name="game_id" type="UUID">
+        <constraints primaryKey="true" primaryKeyName="pk_game_victory_rules" nullable="false"/>
+      </column>
+      <column name="standings_format" type="VARCHAR(32)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="placement_awards" type="JSONB"/>
+      <column name="normal_victory" type="BOOLEAN">
+        <constraints nullable="false"/>
+      </column>
+      <column name="win_score_threshold" type="INT"/>
+    </createTable>
+  </changeSet>
+
+  <!-- A seat's cumulative match points and the era whose standings carried them; null before any standings. -->
+  <changeSet id="030-add-match-points-to-game-player" author="read-service">
+    <addColumn tableName="game_player">
+      <column name="match_points_era" type="INT"/>
+      <column name="match_points_numerator" type="INT"/>
+      <column name="match_points_denominator" type="INT"/>
+    </addColumn>
+    <sql>
+      ALTER TABLE game_player ADD CONSTRAINT ck_game_player_match_points CHECK (
+        (match_points_era IS NULL AND match_points_numerator IS NULL AND match_points_denominator IS NULL)
+        OR
+        (match_points_era IS NOT NULL AND match_points_era &gt;= 1
+          AND match_points_numerator IS NOT NULL AND match_points_numerator &gt;= 0
+          AND match_points_denominator IS NOT NULL AND match_points_denominator &gt;= 1)
+      )
+    </sql>
+    <rollback>
+      <sql>ALTER TABLE game_player DROP CONSTRAINT ck_game_player_match_points</sql>
+      <dropColumn tableName="game_player" columnName="match_points_era"/>
+      <dropColumn tableName="game_player" columnName="match_points_numerator"/>
+      <dropColumn tableName="game_player" columnName="match_points_denominator"/>
+    </rollback>
+  </changeSet>
+
+  <!-- A seat's final match points; null in a total race. -->
+  <changeSet id="030-add-match-points-to-terminal-final-score" author="read-service">
+    <addColumn tableName="game_terminal_final_score">
+      <column name="match_points_numerator" type="INT"/>
+      <column name="match_points_denominator" type="INT"/>
+    </addColumn>
+    <sql>
+      ALTER TABLE game_terminal_final_score ADD CONSTRAINT ck_terminal_score_match_points CHECK (
+        (match_points_numerator IS NULL AND match_points_denominator IS NULL)
+        OR
+        (match_points_numerator IS NOT NULL AND match_points_numerator &gt;= 0
+          AND match_points_denominator IS NOT NULL AND match_points_denominator &gt;= 1)
+      )
+    </sql>
+    <rollback>
+      <sql>ALTER TABLE game_terminal_final_score DROP CONSTRAINT ck_terminal_score_match_points</sql>
+      <dropColumn tableName="game_terminal_final_score" columnName="match_points_numerator"/>
+      <dropColumn tableName="game_terminal_final_score" columnName="match_points_denominator"/>
+    </rollback>
+  </changeSet>
+
+  <!-- An era's public placement standings in seat order; null when the era published none. -->
+  <changeSet id="030-add-standings-to-game-history" author="read-service">
+    <addColumn tableName="game_history_projection">
+      <column name="standings" type="JSONB"/>
+    </addColumn>
+  </changeSet>
+
+  <!-- A player's own Annihilate that a chain protection blocked, attached to their submission when read. -->
+  <changeSet id="030-create-blocked-annihilation" author="read-service">
+    <createTable tableName="game_blocked_annihilation">
+      <column name="id" type="UUID">
+        <constraints primaryKey="true" primaryKeyName="pk_game_blocked_annihilation" nullable="false"/>
+      </column>
+      <column name="game_id" type="UUID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="player_id" type="UUID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="era_number" type="INT">
+        <constraints nullable="false"/>
+      </column>
+      <column name="round_number" type="INT">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint
+        tableName="game_blocked_annihilation"
+        columnNames="game_id, player_id, era_number, round_number"
+        constraintName="uq_game_blocked_annihilation_identity"/>
+  </changeSet>
+
+</databaseChangeLog>

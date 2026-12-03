@@ -28,6 +28,8 @@ import io.github.temporalrift.read.projection.domain.model.ResolutionCardOffer;
 import io.github.temporalrift.read.projection.domain.model.RevealedIntelEntry;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
+import io.github.temporalrift.read.projection.domain.model.TerminalResult;
+import io.github.temporalrift.read.projection.domain.model.VictoryRules;
 
 @Service
 class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
@@ -47,7 +49,9 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
         var gameProjection = stores.gameProjections()
                 .findByGameId(gameId)
                 .orElseThrow(() -> new PlayerNotInGameException(gameId, playerId));
-        var players = stores.gamePlayers().findByGameId(gameId);
+        var victory = stores.victoryRules().findByGameId(gameId).orElse(null);
+        var terminal = terminalResult(gameProjection);
+        var players = publicPlayers(gameId, victory, terminal);
         var myScore = players.stream()
                 .filter(p -> p.playerId().equals(playerId))
                 .findFirst()
@@ -61,10 +65,8 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
         var paradoxOpen = gameProjection.phase() == Phase.PARADOX_RESOLUTION
                 && !gameProjection.pendingParadoxIds().isEmpty();
         var declarationWindow = openDeclarationWindow(gameProjection);
-        var mySubmissions = duringOpenEra(
-                gameProjection,
-                era -> stores.playerSubmissions().findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, era),
-                List.<PlayerSubmission>of());
+        var mySubmissions =
+                duringOpenEra(gameProjection, era -> mySubmissions(gameId, playerId, era), List.<PlayerSubmission>of());
 
         // The projection tracks game-wide phase; the hand-selection window is per player.
         var participantPhase =
@@ -112,9 +114,7 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                 duringOpenEra(
                         gameProjection, era -> stores.exposeFacts().findByGameIdAndEraNumber(gameId, era), List.of()),
                 mySubmissions,
-                gameProjection.phase() == Phase.GAME_ENDED
-                        ? stores.terminalResults().findByGameId(gameId).orElse(null)
-                        : null,
+                terminal,
                 duringOpenEra(
                         gameProjection,
                         era -> stores.foresightPreviews()
@@ -144,7 +144,45 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                                 .orElse(null)
                         : null,
                 gameProjection.winScoreThreshold(),
-                inActionRound ? currentRoundAvailability(gameProjection, playerId) : null);
+                inActionRound ? currentRoundAvailability(gameProjection, playerId) : null,
+                victory);
+    }
+
+    private TerminalResult terminalResult(GameProjection projection) {
+        return projection.phase() == Phase.GAME_ENDED
+                ? stores.terminalResults().findByGameId(projection.gameId()).orElse(null)
+                : null;
+    }
+
+    private List<GamePlayer> publicPlayers(UUID gameId, VictoryRules victory, TerminalResult terminal) {
+        var players = stores.gamePlayers().findByGameId(gameId);
+        if (victory == null || !victory.isEraPlacement()) {
+            return players.stream().map(GamePlayer::withoutMatchPoints).toList();
+        }
+        if (terminal == null) {
+            return players.stream().map(victory::publicView).toList();
+        }
+        var finalScores = terminal.finalScores().stream()
+                .collect(Collectors.toMap(TerminalResult.TerminalScore::playerId, Function.identity()));
+        // GameEnded supplies the final fraction even when the last standings did not reach the live projection.
+        return players.stream()
+                .map(player -> {
+                    var finalScore = finalScores.get(player.playerId());
+                    return finalScore == null
+                            ? player.withoutMatchPoints()
+                            : player.withServedMatchPoints(finalScore.matchPoints());
+                })
+                .toList();
+    }
+
+    /** The caller's own decisions, each with the caller-only effect a later fact attached to it. */
+    private List<PlayerSubmission> mySubmissions(UUID gameId, UUID playerId, int eraNumber) {
+        var blocked = stores.blockedAnnihilations().findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, eraNumber);
+        return stores.playerSubmissions().findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, eraNumber).stream()
+                .map(submission -> blocked.stream().anyMatch(fact -> fact.blocks(submission))
+                        ? submission.withEffect(PlayerSubmission.Effect.BLOCKED_BY_CHAIN_PROTECTION)
+                        : submission)
+                .toList();
     }
 
     /** Absent unless the caller's stored report is for exactly the round now open. */

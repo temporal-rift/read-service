@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import io.github.temporalrift.read.projection.domain.model.GamePlayer;
+import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.port.out.GamePlayerRepository;
 
 public abstract class GamePlayerContract extends PortContract {
@@ -34,6 +35,21 @@ public abstract class GamePlayerContract extends PortContract {
 
         assertThat(inTransaction(() -> port().findByGameId(gameId)))
                 .containsExactly(new GamePlayer(playerId, 7, false, "WEAVERS", "Ada L.", 2));
+    }
+
+    @Test
+    void matchPointsAndTheirEraAreStoredAndReplaced() {
+        var playerId = UUID.randomUUID();
+        var first = new GamePlayer(playerId, 4, true, null, "Ada", 0).withMatchPoints(1, new MatchPoints(5, 2));
+        inTransaction(() -> port().save(gameId, first));
+        assertThat(inTransaction(() -> port().findByGameIdAndPlayerId(gameId, playerId)))
+                .contains(first);
+
+        var later = first.withMatchPoints(2, new MatchPoints(7, 1));
+        inTransaction(() -> port().save(gameId, later));
+
+        assertThat(inTransaction(() -> port().findByGameIdAndPlayerId(gameId, playerId)))
+                .contains(later);
     }
 
     @Test

@@ -30,6 +30,17 @@ class InMemoryGameHistoryAdapter implements GameHistoryRepository {
     }
 
     @Override
+    public GameHistoryProjection findOrCreateForUpdate(UUID gameId, int eraNumber) {
+        var key = RowKey.of(eraNumber);
+        histories.lock(gameId, key);
+        return histories.find(gameId, key).orElseGet(() -> {
+            var empty = GameHistoryProjection.empty(gameId, eraNumber);
+            histories.put(gameId, key, empty);
+            return empty;
+        });
+    }
+
+    @Override
     public List<GameHistoryProjection> findByGameId(UUID gameId) {
         return histories.list(gameId).stream()
                 .sorted(Comparator.comparingInt(GameHistoryProjection::eraNumber))

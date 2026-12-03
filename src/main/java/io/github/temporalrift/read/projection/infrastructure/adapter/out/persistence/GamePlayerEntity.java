@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import io.github.temporalrift.read.projection.domain.model.GamePlayer;
+import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 
 @Entity
 @Table(name = "game_player")
@@ -38,6 +39,15 @@ class GamePlayerEntity {
     @Column(name = "seat_index")
     private Integer seatIndex;
 
+    @Column(name = "match_points_era")
+    private Integer matchPointsEra;
+
+    @Column(name = "match_points_numerator")
+    private Integer matchPointsNumerator;
+
+    @Column(name = "match_points_denominator")
+    private Integer matchPointsDenominator;
+
     protected GamePlayerEntity() {}
 
     private GamePlayerEntity(UUID id, UUID gameId, GamePlayer domain) {
@@ -49,6 +59,7 @@ class GamePlayerEntity {
         this.faction = domain.faction();
         this.playerName = domain.playerName();
         this.seatIndex = domain.seatIndex();
+        setMatchPoints(domain.matchPoints(), domain.matchPointsEra());
     }
 
     static GamePlayerEntity fromDomain(UUID id, UUID gameId, GamePlayer domain) {
@@ -56,7 +67,15 @@ class GamePlayerEntity {
     }
 
     GamePlayer toDomain() {
-        return new GamePlayer(playerId, score, isConnected, faction, playerName, seatIndex);
+        return new GamePlayer(
+                playerId,
+                score,
+                isConnected,
+                faction,
+                playerName,
+                seatIndex,
+                matchPointsEra == null ? null : new MatchPoints(matchPointsNumerator, matchPointsDenominator),
+                matchPointsEra);
     }
 
     UUID getId() {
@@ -89,5 +108,14 @@ class GamePlayerEntity {
 
     void setSeatIndex(Integer seatIndex) {
         this.seatIndex = seatIndex;
+    }
+
+    void setMatchPoints(MatchPoints matchPoints, Integer era) {
+        if ((era == null) != (matchPoints == null)) {
+            throw new IllegalArgumentException("Persisted match points and their source era must be set together");
+        }
+        this.matchPointsEra = era;
+        this.matchPointsNumerator = matchPoints == null ? null : matchPoints.numerator();
+        this.matchPointsDenominator = matchPoints == null ? null : matchPoints.denominator();
     }
 }

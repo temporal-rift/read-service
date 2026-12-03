@@ -42,6 +42,7 @@ class JpaGamePlayerAdapter implements GamePlayerRepository {
             entity.setFaction(gamePlayer.faction());
             entity.setPlayerName(gamePlayer.playerName());
             entity.setSeatIndex(gamePlayer.seatIndex());
+            entity.setMatchPoints(gamePlayer.matchPoints(), gamePlayer.matchPointsEra());
         } else {
             repository.save(GamePlayerEntity.fromDomain(UUID.randomUUID(), gameId, gamePlayer));
         }

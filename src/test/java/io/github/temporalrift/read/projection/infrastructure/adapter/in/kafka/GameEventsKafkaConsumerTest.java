@@ -31,6 +31,7 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Han
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.InfluenceTracedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
+import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStandingsUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.WinConditionMetPayload;
 import io.github.temporalrift.read.shared.ProcessedEventPort;
 import io.github.temporalrift.read.shared.infrastructure.adapter.in.kafka.InboundEventAdmission;
@@ -137,6 +138,35 @@ class GameEventsKafkaConsumerTest {
                         eventId, "GameStarted".getBytes(StandardCharsets.UTF_8)));
 
         then(applier).should().applyGameStarted(any());
+    }
+
+    @Test
+    void handle_eraStandingsUpdated_dispatchesToApplier() {
+        var eventId = UUID.randomUUID();
+        var gameId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        var payload = """
+                {"gameId": "%s", "eraNumber": 2, "standings": [{"playerId": "%s", "eraScore": 11, "eligible": true,
+                 "eraAward": {"numerator": 3, "denominator": 1}, "matchPoints": {"numerator": 5, "denominator": 2}}]}
+                """.formatted(gameId, playerId);
+        given(processedEvents.claim(eventId, "projection.game-events")).willReturn(true);
+
+        new GameEventsKafkaConsumer(admission(), applier, new ObjectMapper(), skipMetrics)
+                .handle(jsonMessage(eventId, "EraStandingsUpdated", payload));
+
+        then(applier)
+                .should()
+                .applyEraStandingsUpdated(new EraStandingsUpdatedPayload(
+                        gameId,
+                        2,
+                        List.of(new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStanding(
+                                playerId,
+                                11,
+                                true,
+                                new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.MatchPoints(
+                                        3, 1),
+                                new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.MatchPoints(
+                                        5, 2)))));
     }
 
     @Test

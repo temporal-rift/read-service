@@ -2,6 +2,7 @@ package io.github.temporalrift.read.projection.application.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
@@ -18,6 +19,7 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
+import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
 import io.github.temporalrift.read.projection.domain.model.ChainStatus;
 import io.github.temporalrift.read.projection.domain.model.DeclarationOffer;
 import io.github.temporalrift.read.projection.domain.model.DeclarationWindow;
@@ -30,6 +32,7 @@ import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
+import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
 import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
@@ -48,6 +51,8 @@ import io.github.temporalrift.read.projection.domain.model.RoundActionSummary;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
+import io.github.temporalrift.read.projection.domain.model.VictoryRules;
+import io.github.temporalrift.read.projection.domain.port.out.BlockedAnnihilationRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationOfferRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationWindowRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DetectedParadoxRepository;
@@ -57,6 +62,7 @@ import io.github.temporalrift.read.projection.domain.port.out.GameActiveEventRep
 import io.github.temporalrift.read.projection.domain.port.out.GameChainRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GamePlayerRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
+import io.github.temporalrift.read.projection.domain.port.out.GameVictoryRulesRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerGameStateRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerSubmissionRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PublicBandRepository;
@@ -128,6 +134,12 @@ class GetPlayerGameStateQueryHandlerTest {
     @Mock
     SpecialAvailabilityRepository specialAvailabilities;
 
+    @Mock
+    GameVictoryRulesRepository victoryRules;
+
+    @Mock
+    BlockedAnnihilationRepository blockedAnnihilations;
+
     private GetPlayerGameStateQueryHandler handler;
 
     private final UUID gameId = UUID.randomUUID();
@@ -154,7 +166,9 @@ class GetPlayerGameStateQueryHandlerTest {
                 resolutionCardOffers,
                 detectedParadoxes,
                 terminalResults,
-                specialAvailabilities));
+                specialAvailabilities,
+                victoryRules,
+                blockedAnnihilations));
     }
 
     private static SpecialAvailabilityReport availability(UUID gameId, UUID playerId, int eraNumber, int roundNumber) {
@@ -220,6 +234,84 @@ class GetPlayerGameStateQueryHandlerTest {
 
         Mockito.verify(specialAvailabilities).findByGameIdAndPlayerId(gameId, playerId);
         Mockito.verifyNoMoreInteractions(specialAvailabilities);
+    }
+
+    @Test
+    void get_servesTheGamesVictoryRules() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
+        var rules = new VictoryRules(gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, null);
+        given(victoryRules.findByGameId(gameId)).willReturn(Optional.of(rules));
+
+        assertThat(handler.get(gameId, playerId).victory()).isEqualTo(rules);
+    }
+
+    @Test
+    void get_eraPlacement_servesZeroBeforeTheFirstStandingsAndTheStoredValueAfter() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_1, 2, 1);
+        var placed = new GamePlayer(UUID.randomUUID(), 3, true, null).withMatchPoints(1, new MatchPoints(5, 2));
+        given(gamePlayers.findByGameId(gameId)).willReturn(List.of(new GamePlayer(playerId, 0, true, null), placed));
+        given(victoryRules.findByGameId(gameId))
+                .willReturn(Optional.of(new VictoryRules(
+                        gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, null)));
+
+        assertThat(handler.get(gameId, playerId).players())
+                .extracting(GamePlayer::matchPoints)
+                .containsExactly(MatchPoints.ZERO, new MatchPoints(5, 2));
+    }
+
+    @Test
+    void get_totalRace_servesNoMatchPoints() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_1, 2, 1);
+        given(gamePlayers.findByGameId(gameId))
+                .willReturn(List.of(new GamePlayer(playerId, 0, true, null).withMatchPoints(1, new MatchPoints(2, 1))));
+        given(victoryRules.findByGameId(gameId))
+                .willReturn(Optional.of(new VictoryRules(gameId, VictoryRules.StandingsFormat.TOTAL, null, true, 30)));
+
+        assertThat(handler.get(gameId, playerId).players())
+                .extracting(GamePlayer::matchPoints)
+                .containsOnlyNulls();
+    }
+
+    @Test
+    void get_withoutVictoryRules_servesNone() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
+        given(gamePlayers.findByGameId(gameId))
+                .willReturn(List.of(new GamePlayer(playerId, 0, true, null).withMatchPoints(1, new MatchPoints(2, 1))));
+
+        var result = handler.get(gameId, playerId);
+        assertThat(result.victory()).isNull();
+        assertThat(result.players()).extracting(GamePlayer::matchPoints).containsOnlyNulls();
+    }
+
+    @Test
+    void get_marksOnlyTheCallersBlockedAnnihilateOfThatRound() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_2, 2, 2);
+        var blockedAnnihilate = special("ANNIHILATE", 1);
+        var laterAnnihilate = special("ANNIHILATE", 2);
+        given(playerSubmissions.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 2))
+                .willReturn(List.of(blockedAnnihilate, laterAnnihilate));
+        given(blockedAnnihilations.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 2))
+                .willReturn(List.of(new BlockedAnnihilation(gameId, playerId, 2, 1)));
+
+        var submissions = handler.get(gameId, playerId).mySubmissions();
+
+        assertThat(submissions)
+                .containsExactly(
+                        blockedAnnihilate.withEffect(PlayerSubmission.Effect.BLOCKED_BY_CHAIN_PROTECTION),
+                        laterAnnihilate);
+    }
+
+    private PlayerSubmission special(String specialAction, int roundNumber) {
+        return new PlayerSubmission(
+                gameId,
+                playerId,
+                2,
+                roundNumber,
+                PlayerSubmission.SubmissionWindow.ACTION,
+                PlayerSubmission.SubmissionChoice.SPECIAL,
+                null,
+                specialAction,
+                null);
     }
 
     @Test
@@ -746,6 +838,43 @@ class GetPlayerGameStateQueryHandlerTest {
         assertThat(result.declarationOpen()).isFalse();
         assertThat(result.declarationExpiresAt()).isNull();
         assertThat(result.myEligibleDeclarationModes()).isNull();
+    }
+
+    @Test
+    void get_endedEraPlacement_usesFinalScoresForEverySeatWithAResult() {
+        givenParticipantInPhase(Phase.GAME_ENDED, 2, null);
+        var secondPlayer = UUID.randomUUID();
+        var thirdPlayer = UUID.randomUUID();
+        var fourthPlayer = UUID.randomUUID();
+        given(gamePlayers.findByGameId(gameId))
+                .willReturn(List.of(
+                        new GamePlayer(playerId, 8, true, null).withMatchPoints(1, new MatchPoints(1, 1)),
+                        new GamePlayer(secondPlayer, 6, true, null),
+                        new GamePlayer(thirdPlayer, 5, true, null).withMatchPoints(1, new MatchPoints(1, 2)),
+                        new GamePlayer(fourthPlayer, 4, true, null).withMatchPoints(1, new MatchPoints(1, 1))));
+        given(victoryRules.findByGameId(gameId))
+                .willReturn(Optional.of(new VictoryRules(
+                        gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, null)));
+        var terminal = new TerminalResult(
+                gameId,
+                "ERA_LIMIT_REACHED",
+                List.of(),
+                List.of(
+                        new TerminalResult.TerminalScore(secondPlayer, "WEAVERS", 6, new MatchPoints(3, 2)),
+                        new TerminalResult.TerminalScore(playerId, "ERASERS", 8, new MatchPoints(5, 2)),
+                        new TerminalResult.TerminalScore(thirdPlayer, "PROPHETS", 5)));
+        given(terminalResults.findByGameId(gameId)).willReturn(Optional.of(terminal));
+
+        var result = handler.get(gameId, playerId);
+
+        assertThat(result.players())
+                .extracting(GamePlayer::matchPoints, GamePlayer::matchPointsEra)
+                .containsExactly(
+                        tuple(new MatchPoints(5, 2), null),
+                        tuple(new MatchPoints(3, 2), null),
+                        tuple(null, null),
+                        tuple(null, null));
+        assertThat(result.terminalResult()).isEqualTo(terminal);
     }
 
     @Test

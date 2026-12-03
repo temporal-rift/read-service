@@ -18,6 +18,7 @@ import org.springframework.messaging.support.MessageBuilder;
 import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AnnihilationResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainBrokenPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkAddedPayload;
@@ -237,6 +238,41 @@ class TimelineEventsKafkaConsumerTest {
         new TimelineEventsKafkaConsumer(admission(), applier, objectMapper, skipMetrics).handle(message);
 
         then(applier).should().applyChainLinkInvalidated(payload);
+    }
+
+    @Test
+    void handle_annihilationResolved_dispatchesTheGeneratedPayload() {
+        var eventId = UUID.randomUUID();
+        var payload = new AnnihilationResolvedPayload(
+                UUID.randomUUID(), 2, 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), false, false, true);
+        var message = MessageBuilder.withPayload((Object) payload)
+                .setHeader("eventId", eventId.toString())
+                .setHeader("eventType", "AnnihilationResolved")
+                .setHeader("version", "1")
+                .build();
+        given(processedEvents.claim(eventId, "projection.timeline-events")).willReturn(true);
+        given(objectMapper.convertValue(payload, AnnihilationResolvedPayload.class))
+                .willReturn(payload);
+
+        new TimelineEventsKafkaConsumer(admission(), applier, objectMapper, skipMetrics).handle(message);
+
+        then(applier).should().applyAnnihilationResolved(payload);
+    }
+
+    @Test
+    void handle_mimicCopyResolved_isClaimedButNeverProjected() {
+        var eventId = UUID.randomUUID();
+        var message = MessageBuilder.withPayload((Object) "{}")
+                .setHeader("eventId", eventId.toString())
+                .setHeader("eventType", "MimicCopyResolved")
+                .setHeader("version", "1")
+                .build();
+        given(processedEvents.claim(eventId, "projection.timeline-events")).willReturn(true);
+
+        new TimelineEventsKafkaConsumer(admission(), applier, objectMapper, skipMetrics).handle(message);
+
+        then(processedEvents).should().claim(eventId, "projection.timeline-events");
+        verifyNoInteractions(applier);
     }
 
     @Test

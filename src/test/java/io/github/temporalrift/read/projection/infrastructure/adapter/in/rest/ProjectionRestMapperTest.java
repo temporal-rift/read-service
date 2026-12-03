@@ -1236,4 +1236,183 @@ class ProjectionRestMapperTest {
                     assertThat(card.getDealSlot()).isEqualTo(5);
                 }));
     }
+
+    @Test
+    void toResponse_eraPlacementServesTheVictoryRulesAndEverySeatsMatchPoints() {
+        var scored = UUID.randomUUID();
+        var fresh = UUID.randomUUID();
+        var rules = new io.github.temporalrift.read.projection.domain.model.VictoryRules(
+                GAME_ID,
+                io.github.temporalrift.read.projection.domain.model.VictoryRules.StandingsFormat.ERA_PLACEMENT,
+                List.of(3, 2, 1),
+                false,
+                null);
+        var players = List.of(
+                new GamePlayer(scored, 9, true, null, "Ada")
+                        .withMatchPoints(1, new io.github.temporalrift.read.projection.domain.model.MatchPoints(5, 2)),
+                new GamePlayer(fresh, 4, true, null, "Bo"));
+
+        var response = toResponse(
+                resultWithStandings(players.stream().map(rules::publicView).toList(), List.of(), rules));
+
+        assertThat(response.getVictory().getStandingsFormat().getValue()).isEqualTo("ERA_PLACEMENT");
+        assertThat(response.getVictory().getPlacementAwards()).containsExactly(3, 2, 1);
+        assertThat(response.getVictory().getNormalVictory()).isFalse();
+        assertThat(response.getVictory().getWinScoreThreshold()).isNull();
+        assertThat(response.getPlayers())
+                .extracting(
+                        PlayerInGame::getPlayerId,
+                        player -> player.getMatchPoints().getNumerator(),
+                        player -> player.getMatchPoints().getDenominator())
+                .containsExactly(tuple(scored, 5, 2), tuple(fresh, 0, 1));
+    }
+
+    @Test
+    void toResponse_totalRaceOmitsPlacementAwardsAndMatchPoints() {
+        var rules = new io.github.temporalrift.read.projection.domain.model.VictoryRules(
+                GAME_ID,
+                io.github.temporalrift.read.projection.domain.model.VictoryRules.StandingsFormat.TOTAL,
+                null,
+                true,
+                30);
+        var players = List.of(rules.publicView(new GamePlayer(UUID.randomUUID(), 9, true, null, "Ada")));
+
+        var response = toResponse(resultWithStandings(players, List.of(), rules));
+
+        assertThat(response.getVictory().getStandingsFormat().getValue()).isEqualTo("TOTAL");
+        assertThat(response.getVictory().getPlacementAwards()).isNull();
+        assertThat(response.getVictory().getWinScoreThreshold()).isEqualTo(30);
+        assertThat(response.getPlayers())
+                .singleElement()
+                .satisfies(player -> assertThat(player.getMatchPoints()).isNull());
+    }
+
+    @Test
+    void toResponse_withoutVictoryRulesOmitsThem() {
+        var response = toResponse(resultWithStandings(List.of(), List.of(), null));
+
+        assertThat(response.getVictory()).isNull();
+    }
+
+    @Test
+    void toResponse_mapsTheBlockedAnnihilateEffectOnlyWhereSet() {
+        var annihilate = new PlayerSubmission(
+                GAME_ID,
+                UUID.randomUUID(),
+                2,
+                1,
+                PlayerSubmission.SubmissionWindow.ACTION,
+                PlayerSubmission.SubmissionChoice.SPECIAL,
+                null,
+                "ANNIHILATE",
+                null);
+        var submissions =
+                List.of(annihilate.withEffect(PlayerSubmission.Effect.BLOCKED_BY_CHAIN_PROTECTION), annihilate);
+
+        var response = toResponse(resultWithStandings(List.of(), submissions, null));
+
+        assertThat(response.getMySubmissions())
+                .extracting(submission -> submission.getEffect() == null
+                        ? null
+                        : submission.getEffect().getValue())
+                .containsExactly("BLOCKED_BY_CHAIN_PROTECTION", null);
+    }
+
+    @Test
+    void toResponse_copiesFinalMatchPointsOnlyWhenPresent() {
+        var placed = UUID.randomUUID();
+        var unplaced = UUID.randomUUID();
+        var response = toResponse(resultWithTerminal(new TerminalResult(
+                GAME_ID,
+                "TIMELINE_COLLAPSED",
+                List.of(),
+                List.of(
+                        new TerminalResult.TerminalScore(
+                                placed,
+                                "WEAVERS",
+                                12,
+                                new io.github.temporalrift.read.projection.domain.model.MatchPoints(7, 3)),
+                        new TerminalResult.TerminalScore(unplaced, "ERASERS", 9)))));
+
+        assertThat(response.getResult().getFinalScores())
+                .extracting(score -> score.getMatchPoints() == null
+                        ? null
+                        : score.getMatchPoints().getNumerator() + "/"
+                                + score.getMatchPoints().getDenominator())
+                .containsExactly("7/3", null);
+    }
+
+    @Test
+    void toResponse_mapsHistoryStandingsAndOmitsThemWhenAbsent() {
+        var playerId = UUID.randomUUID();
+        var result = new GetGameHistoryUseCase.Result(
+                GAME_ID,
+                List.of(
+                        new GetGameHistoryUseCase.EraResult(
+                                1,
+                                List.of(),
+                                0,
+                                List.of(),
+                                List.of(),
+                                List.of(new io.github.temporalrift.read.projection.domain.model.EraStanding(
+                                        playerId,
+                                        14,
+                                        new io.github.temporalrift.read.projection.domain.model.MatchPoints(3, 1)))),
+                        new GetGameHistoryUseCase.EraResult(2, List.of(), 0, List.of(), List.of())));
+
+        var response = ProjectionRestMapper.toResponse(result);
+
+        assertThat(response.getEras().getFirst().getStandings()).singleElement().satisfies(standing -> {
+            assertThat(standing.getPlayerId()).isEqualTo(playerId);
+            assertThat(standing.getEraScore()).isEqualTo(14);
+            assertThat(standing.getEraAward().getNumerator()).isEqualTo(3);
+            assertThat(standing.getEraAward().getDenominator()).isEqualTo(1);
+        });
+        assertThat(response.getEras().get(1).getStandings()).isNull();
+    }
+
+    private static GetPlayerGameStateUseCase.Result resultWithStandings(
+            List<GamePlayer> players,
+            List<PlayerSubmission> submissions,
+            io.github.temporalrift.read.projection.domain.model.VictoryRules victory) {
+        return new GetPlayerGameStateUseCase.Result(
+                GAME_ID,
+                2,
+                Phase.ACTION_ROUND_2,
+                "ERASERS",
+                List.of(),
+                null,
+                List.of(),
+                0,
+                players,
+                List.of(),
+                null,
+                null,
+                null,
+                1,
+                null,
+                2,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                false,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                submissions,
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                List.of(),
+                null,
+                null,
+                null,
+                victory);
+    }
 }

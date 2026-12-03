@@ -15,6 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.read.projection.domain.model.CascadedEventReference;
 import io.github.temporalrift.read.projection.domain.model.DealtHand;
+import io.github.temporalrift.read.projection.domain.model.EraStanding;
 import io.github.temporalrift.read.projection.domain.model.GameHistoryProjection;
 import io.github.temporalrift.read.projection.domain.model.HistoryEventDefinition;
 import io.github.temporalrift.read.projection.domain.model.ResolvedOutcomeReference;
@@ -60,6 +61,11 @@ class GameHistoryProjectionEntity {
     @Column(name = "closed", nullable = false)
     private boolean closed;
 
+    // Null when the era published no standings (a total race); never an empty array.
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "standings", columnDefinition = "jsonb")
+    private String standings;
+
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -76,6 +82,7 @@ class GameHistoryProjectionEntity {
         this.dealtHands = objectMapper.writeValueAsString(domain.dealtHands());
         this.cascadedParadoxCount = domain.cascadedParadoxCount();
         this.closed = domain.closed();
+        this.standings = writeStandings(domain, objectMapper);
     }
 
     static GameHistoryProjectionEntity fromDomain(UUID id, GameHistoryProjection domain, ObjectMapper objectMapper) {
@@ -91,7 +98,8 @@ class GameHistoryProjectionEntity {
                 Arrays.asList(objectMapper.readValue(cascadedEventReferences, CascadedEventReference[].class)),
                 Arrays.asList(objectMapper.readValue(dealtHands, DealtHand[].class)),
                 cascadedParadoxCount,
-                closed);
+                closed,
+                standings == null ? null : Arrays.asList(objectMapper.readValue(standings, EraStanding[].class)));
     }
 
     void updateFrom(GameHistoryProjection domain, ObjectMapper objectMapper) {
@@ -101,6 +109,11 @@ class GameHistoryProjectionEntity {
         dealtHands = objectMapper.writeValueAsString(domain.dealtHands());
         cascadedParadoxCount = domain.cascadedParadoxCount();
         closed = domain.closed();
+        standings = writeStandings(domain, objectMapper);
+    }
+
+    private static String writeStandings(GameHistoryProjection domain, ObjectMapper objectMapper) {
+        return domain.standings() == null ? null : objectMapper.writeValueAsString(domain.standings());
     }
 
     long getVersion() {
