@@ -28,6 +28,7 @@ import io.github.temporalrift.read.projection.domain.model.ResolutionCardOffer;
 import io.github.temporalrift.read.projection.domain.model.RevealedIntelEntry;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
+import io.github.temporalrift.read.projection.domain.model.VictoryRules;
 
 @Service
 class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
@@ -48,12 +49,7 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                 .findByGameId(gameId)
                 .orElseThrow(() -> new PlayerNotInGameException(gameId, playerId));
         var victory = stores.victoryRules().findByGameId(gameId).orElse(null);
-        // Resolved once here so every channel serving this result shows the same public match points.
-        var players = victory == null
-                ? stores.gamePlayers().findByGameId(gameId)
-                : stores.gamePlayers().findByGameId(gameId).stream()
-                        .map(victory::publicView)
-                        .toList();
+        var players = publicPlayers(gameId, victory);
         var myScore = players.stream()
                 .filter(p -> p.playerId().equals(playerId))
                 .findFirst()
@@ -150,6 +146,17 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                 gameProjection.winScoreThreshold(),
                 inActionRound ? currentRoundAvailability(gameProjection, playerId) : null,
                 victory);
+    }
+
+    /**
+     * The game's seats as every channel serves them: resolved once here so REST and the websocket snapshot show the
+     * same public match points.
+     */
+    private List<GamePlayer> publicPlayers(UUID gameId, VictoryRules victory) {
+        var players = stores.gamePlayers().findByGameId(gameId);
+        return victory == null
+                ? players
+                : players.stream().map(victory::publicView).toList();
     }
 
     /** The caller's own decisions, each with the caller-only effect a later fact attached to it. */
