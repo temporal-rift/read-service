@@ -241,8 +241,9 @@ class NotificationPolicyTest {
         assertThat(publicEntry.has("faction")).isFalse();
         assertThat(publicEntry.has("reason")).isFalse();
         assertThat(publicEntry.has("suppressedBy")).isFalse();
-        assertThat(ownerEntry).isEqualTo(payload.get("updates").get(0));
-        assertThat(ownerEntry).isNotSameAs(payload.get("updates").get(0));
+        assertThat(ownerEntry)
+                .isEqualTo(payload.get("updates").get(0))
+                .isNotSameAs(payload.get("updates").get(0));
     }
 
     @Test
