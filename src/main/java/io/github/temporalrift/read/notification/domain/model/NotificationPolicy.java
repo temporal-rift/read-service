@@ -14,6 +14,7 @@ public final class NotificationPolicy {
     private static final String UPDATES_FIELD = "updates";
     private static final String FACTION_FIELD = "faction";
     private static final String REASON_FIELD = "reason";
+    private static final String SUPPRESSED_BY_FIELD = "suppressedBy";
     private static final String CARRY_FORWARD_PROBABILITY_STATE_FIELD = "carryForwardProbabilityState";
 
     // Chain events carry the acting player's id, which would identify the Weavers faction holder before
@@ -73,6 +74,7 @@ public final class NotificationPolicy {
             "ParadoxCascaded",
             "OutcomeApplied",
             "ScoresUpdated",
+            "EraStandingsUpdated",
             "EraEnded",
             "WinConditionMet",
             "TimelineCollapsed",
@@ -114,10 +116,10 @@ public final class NotificationPolicy {
     }
 
     /**
-     * Reshapes a ScoresUpdated payload for one viewer: an {@code updates} entry keeps its {@code faction} and
-     * {@code reason} only when it belongs to {@code viewerPlayerId}; every other entry has both stripped so a
-     * hidden faction never leaks through score history. Payloads without an {@code updates} array pass through
-     * unchanged.
+     * Reshapes a ScoresUpdated payload for one viewer: an {@code updates} entry keeps its {@code faction},
+     * {@code reason} and {@code suppressedBy} only when it belongs to {@code viewerPlayerId}; every other entry has
+     * all three stripped so a hidden faction never leaks through score history. Payloads without an
+     * {@code updates} array pass through unchanged.
      */
     public JsonNode scoresUpdatedFor(JsonNode payload, UUID viewerPlayerId) {
         if (!(payload instanceof ObjectNode objectPayload)
@@ -138,6 +140,8 @@ public final class NotificationPolicy {
         var redacted = objectUpdate.deepCopy();
         redacted.remove(FACTION_FIELD);
         redacted.remove(REASON_FIELD);
+        // Names the reason credited instead, which identifies the faction as much as the reason itself does.
+        redacted.remove(SUPPRESSED_BY_FIELD);
         return redacted;
     }
 

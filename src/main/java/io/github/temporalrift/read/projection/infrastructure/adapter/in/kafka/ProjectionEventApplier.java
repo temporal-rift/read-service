@@ -27,6 +27,7 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Pla
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionAvailabilityReportedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
+import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStandingsUpdatedPayload;
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoresUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraEndedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraStartedPayload;
@@ -42,11 +43,13 @@ import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.Ha
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.PlayerAbandonedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.PlayerDisconnectedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.ResolutionStartedPayload;
+import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.TimelineCollapsedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.TimelineStabilizedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.WinCondition;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.WinConditionMetPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AnnihilationResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainBrokenPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedChainLink;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedPayload;
@@ -61,6 +64,7 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.P
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedPayload;
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
+import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
 import io.github.temporalrift.read.projection.domain.model.CarryOverState;
 import io.github.temporalrift.read.projection.domain.model.ChainStatus;
 import io.github.temporalrift.read.projection.domain.model.DeclarationOffer;
@@ -77,6 +81,7 @@ import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
+import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
 import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
@@ -95,6 +100,7 @@ import io.github.temporalrift.read.projection.domain.model.RoundActionSummary;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
+import io.github.temporalrift.read.projection.domain.model.VictoryRules;
 
 /**
  * Applies each consumed event to the read models. Package-scoped to
@@ -122,6 +128,7 @@ class ProjectionEventApplier {
         if (projection.winScoreThreshold() == null && payload.winScoreThreshold() >= 1) {
             stores.gameProjections().save(projection.withWinScoreThreshold(payload.winScoreThreshold()));
         }
+        victoryRules(payload).ifPresent(stores.victoryRules()::saveIfAbsent);
         // The roster lists the players in seat order.
         for (var seat = 0; seat < payload.players().size(); seat++) {
             var player = payload.players().get(seat);
@@ -133,6 +140,26 @@ class ProjectionEventApplier {
                                     .withSeatIndex(seat));
             stores.playerGameStates().save(findOrCreatePlayerGameState(payload.gameId(), player.playerId()));
         }
+    }
+
+    // A start fact without victory, or with a format this consumer does not know, leaves the rules absent: the field
+    // is then omitted rather than guessed.
+    private static Optional<VictoryRules> victoryRules(GameStartedPayload payload) {
+        var victory = payload.victory();
+        if (victory == null) {
+            return Optional.empty();
+        }
+        if (victory.standingsFormat() == StandingsFormat.UNKNOWN) {
+            log.warn(
+                    "GameStarted for game {} carries an unknown standings format — omitting victory", payload.gameId());
+            return Optional.empty();
+        }
+        return Optional.of(new VictoryRules(
+                payload.gameId(),
+                VictoryRules.StandingsFormat.valueOf(victory.standingsFormat().name()),
+                victory.placementAwards(),
+                victory.normalVictory(),
+                victory.winScoreThreshold()));
     }
 
     // Per-player events are not guaranteed to arrive after GameStarted creates the row they target —
@@ -367,6 +394,7 @@ class ProjectionEventApplier {
         stores.publicDeclarations().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.exposeFacts().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.playerSubmissions().deleteByGameIdAndEraNumber(gameId, eraNumber);
+        stores.blockedAnnihilations().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationWindows().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationOffers().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.resolutionCardOffers().deleteByGameIdAndEraNumber(gameId, eraNumber);
@@ -408,6 +436,7 @@ class ProjectionEventApplier {
         stores.publicDeclarations().deleteByGameId(payload.gameId());
         stores.exposeFacts().deleteByGameId(payload.gameId());
         stores.playerSubmissions().deleteByGameId(payload.gameId());
+        stores.blockedAnnihilations().deleteByGameId(payload.gameId());
         stores.declarationWindows().deleteByGameId(payload.gameId());
         stores.declarationOffers().deleteByGameId(payload.gameId());
         stores.resolutionCardOffers().deleteByGameId(payload.gameId());
@@ -420,7 +449,14 @@ class ProjectionEventApplier {
                         payload.endReason(),
                         payload.finalScores().stream()
                                 .map(score -> new TerminalResult.TerminalScore(
-                                        score.playerId(), score.faction().name(), score.score()))
+                                        score.playerId(),
+                                        score.faction().name(),
+                                        score.score(),
+                                        score.matchPoints() == null
+                                                ? null
+                                                : new MatchPoints(
+                                                        score.matchPoints().numerator(),
+                                                        score.matchPoints().denominator())))
                                 .toList());
         for (var finalScore : payload.finalScores()) {
             stores.gamePlayers()
@@ -786,6 +822,34 @@ class ProjectionEventApplier {
                     .ifPresent(existing ->
                             stores.gamePlayers().save(payload.gameId(), existing.withScore(update.newTotal())));
         }
+    }
+
+    // Public per-seat state like the score: every listed seat takes that era's cumulative value, which an older era's
+    // fact never replaces. Find-or-create because the roster row may not exist yet under out-of-order delivery.
+    void applyEraStandingsUpdated(EraStandingsUpdatedPayload payload) {
+        for (var standing : payload.standings()) {
+            var matchPoints = new MatchPoints(
+                    standing.matchPoints().numerator(), standing.matchPoints().denominator());
+            stores.gamePlayers()
+                    .save(
+                            payload.gameId(),
+                            findOrCreateGamePlayer(payload.gameId(), standing.playerId())
+                                    .withMatchPoints(payload.eraNumber(), matchPoints));
+        }
+        touchRevision(payload.gameId());
+    }
+
+    // Only a blocked Annihilate tells the player anything new; the record is caller-scoped and attached to their own
+    // submission when the state is read, so either arrival order of the two facts gives the same view.
+    void applyAnnihilationResolved(AnnihilationResolvedPayload payload) {
+        if (!Boolean.TRUE.equals(payload.blockedByChainProtection())
+                || isStaleEra(payload.gameId(), payload.eraNumber(), "AnnihilationResolved")) {
+            return;
+        }
+        stores.blockedAnnihilations()
+                .saveIfAbsent(new BlockedAnnihilation(
+                        payload.gameId(), payload.annihilatingPlayerId(), payload.eraNumber(), payload.roundNumber()));
+        touchRevision(payload.gameId());
     }
 
     void applyOutcomeApplied(OutcomeAppliedPayload payload) {

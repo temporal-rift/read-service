@@ -176,6 +176,51 @@ class NotificationPolicyTest {
     }
 
     @Test
+    void scoresUpdatedKeepsSuppressedByOnlyForItsOwner() {
+        var owner = UUID.randomUUID();
+        var payload = objectMapper.readTree("""
+                {"gameId":"%s","eraNumber":1,"updates":[
+                    {"playerId":"%s","faction":"ERASERS","pointsDelta":0,"reason":"CORRUPTED_OPPONENT_CARD",
+                     "suppressedBy":"ANNIHILATED_OUTCOME","newTotal":9}
+                ]}
+                """.formatted(UUID.randomUUID(), owner));
+
+        var ownView = policy.scoresUpdatedFor(payload, owner).get("updates").get(0);
+        var otherView = policy.scoresUpdatedFor(payload, UUID.randomUUID())
+                .get("updates")
+                .get(0);
+
+        assertThat(ownView.get("suppressedBy").asText()).isEqualTo("ANNIHILATED_OUTCOME");
+        assertThat(ownView.get("reason").asText()).isEqualTo("CORRUPTED_OPPONENT_CARD");
+        assertThat(otherView.has("suppressedBy")).isFalse();
+        assertThat(otherView.has("reason")).isFalse();
+        assertThat(otherView.has("faction")).isFalse();
+        assertThat(otherView.get("pointsDelta").asInt()).isZero();
+    }
+
+    @Test
+    void scoresUpdatedForwardsAVoidedBetReasonToItsOwnerUnchanged() {
+        var owner = UUID.randomUUID();
+        var payload = objectMapper.readTree("""
+                {"gameId":"%s","eraNumber":2,"updates":[
+                    {"playerId":"%s","faction":"WEAVERS","pointsDelta":2,"reason":"CHAIN_LINK_VOIDED","newTotal":11}
+                ]}
+                """.formatted(UUID.randomUUID(), owner));
+
+        var entry = policy.scoresUpdatedFor(payload, owner).get("updates").get(0);
+
+        assertThat(entry.get("reason").asText()).isEqualTo("CHAIN_LINK_VOIDED");
+    }
+
+    @Test
+    void eraStandingsAreBroadcastAndServiceOnlyResolutionFactsAreNeverForwarded() {
+        assertThat(policy.deliveryFor("EraStandingsUpdated")).isEqualTo(NotificationPolicy.Delivery.BROADCAST);
+        assertThat(policy.identityFieldsToRedact("EraStandingsUpdated")).isEmpty();
+        assertThat(policy.deliveryFor("MimicCopyResolved")).isEqualTo(NotificationPolicy.Delivery.NEVER);
+        assertThat(policy.deliveryFor("AnnihilationResolved")).isEqualTo(NotificationPolicy.Delivery.NEVER);
+    }
+
+    @Test
     void scoresUpdatedPassesThroughPayloadsWithoutAnUpdatesArray() {
         var payload = objectMapper.readTree("{\"gameId\":\"" + UUID.randomUUID() + "\"}");
 

@@ -6,18 +6,21 @@ import java.util.stream.IntStream;
 
 import org.springframework.stereotype.Component;
 
+import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStandingsUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraEndedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EventsDrawnPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.HandSelectedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxCascadedPayload;
 import io.github.temporalrift.read.projection.domain.model.DealtCard;
+import io.github.temporalrift.read.projection.domain.model.EraStanding;
 import io.github.temporalrift.read.projection.domain.model.EventOutcome;
 import io.github.temporalrift.read.projection.domain.model.GameHistoryProjection;
 import io.github.temporalrift.read.projection.domain.model.HistoryEventDefinition;
+import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.port.out.GameHistoryRepository;
 
-/** Applies the five replayable source facts to the independent game-history correlation state. */
+/** Applies the six replayable source facts to the independent game-history correlation state. */
 @Component
 class GameHistoryEventApplier {
 
@@ -71,6 +74,19 @@ class GameHistoryEventApplier {
                         card.dealSlot()))
                 .toList();
         update(payload.gameId(), payload.eraNumber(), history -> history.recordDealtHand(payload.playerId(), cards));
+    }
+
+    // Copied as published: the era's public standings in seat order, each award an exact fraction.
+    void applyEraStandingsUpdated(EraStandingsUpdatedPayload payload) {
+        var standings = payload.standings().stream()
+                .map(standing -> new EraStanding(
+                        standing.playerId(),
+                        standing.eraScore(),
+                        new MatchPoints(
+                                standing.eraAward().numerator(),
+                                standing.eraAward().denominator())))
+                .toList();
+        update(payload.gameId(), payload.eraNumber(), history -> history.recordStandings(standings));
     }
 
     private void update(UUID gameId, int eraNumber, UnaryOperator<GameHistoryProjection> update) {

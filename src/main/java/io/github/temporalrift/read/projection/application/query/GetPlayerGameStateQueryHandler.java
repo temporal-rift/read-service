@@ -61,10 +61,8 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
         var paradoxOpen = gameProjection.phase() == Phase.PARADOX_RESOLUTION
                 && !gameProjection.pendingParadoxIds().isEmpty();
         var declarationWindow = openDeclarationWindow(gameProjection);
-        var mySubmissions = duringOpenEra(
-                gameProjection,
-                era -> stores.playerSubmissions().findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, era),
-                List.<PlayerSubmission>of());
+        var mySubmissions =
+                duringOpenEra(gameProjection, era -> mySubmissions(gameId, playerId, era), List.<PlayerSubmission>of());
 
         // The projection tracks game-wide phase; the hand-selection window is per player.
         var participantPhase =
@@ -144,7 +142,18 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                                 .orElse(null)
                         : null,
                 gameProjection.winScoreThreshold(),
-                inActionRound ? currentRoundAvailability(gameProjection, playerId) : null);
+                inActionRound ? currentRoundAvailability(gameProjection, playerId) : null,
+                stores.victoryRules().findByGameId(gameId).orElse(null));
+    }
+
+    /** The caller's own decisions, each with the caller-only effect a later fact attached to it. */
+    private List<PlayerSubmission> mySubmissions(UUID gameId, UUID playerId, int eraNumber) {
+        var blocked = stores.blockedAnnihilations().findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, eraNumber);
+        return stores.playerSubmissions().findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, eraNumber).stream()
+                .map(submission -> blocked.stream().anyMatch(fact -> fact.blocks(submission))
+                        ? submission.withEffect(PlayerSubmission.Effect.BLOCKED_BY_CHAIN_PROTECTION)
+                        : submission)
+                .toList();
     }
 
     /** Absent unless the caller's stored report is for exactly the round now open. */

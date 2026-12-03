@@ -18,6 +18,7 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
+import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
 import io.github.temporalrift.read.projection.domain.model.ChainStatus;
 import io.github.temporalrift.read.projection.domain.model.DeclarationOffer;
 import io.github.temporalrift.read.projection.domain.model.DeclarationWindow;
@@ -48,6 +49,8 @@ import io.github.temporalrift.read.projection.domain.model.RoundActionSummary;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
+import io.github.temporalrift.read.projection.domain.model.VictoryRules;
+import io.github.temporalrift.read.projection.domain.port.out.BlockedAnnihilationRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationOfferRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationWindowRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DetectedParadoxRepository;
@@ -57,6 +60,7 @@ import io.github.temporalrift.read.projection.domain.port.out.GameActiveEventRep
 import io.github.temporalrift.read.projection.domain.port.out.GameChainRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GamePlayerRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
+import io.github.temporalrift.read.projection.domain.port.out.GameVictoryRulesRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerGameStateRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerSubmissionRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PublicBandRepository;
@@ -128,6 +132,12 @@ class GetPlayerGameStateQueryHandlerTest {
     @Mock
     SpecialAvailabilityRepository specialAvailabilities;
 
+    @Mock
+    GameVictoryRulesRepository victoryRules;
+
+    @Mock
+    BlockedAnnihilationRepository blockedAnnihilations;
+
     private GetPlayerGameStateQueryHandler handler;
 
     private final UUID gameId = UUID.randomUUID();
@@ -154,7 +164,9 @@ class GetPlayerGameStateQueryHandlerTest {
                 resolutionCardOffers,
                 detectedParadoxes,
                 terminalResults,
-                specialAvailabilities));
+                specialAvailabilities,
+                victoryRules,
+                blockedAnnihilations));
     }
 
     private static SpecialAvailabilityReport availability(UUID gameId, UUID playerId, int eraNumber, int roundNumber) {
@@ -220,6 +232,53 @@ class GetPlayerGameStateQueryHandlerTest {
 
         Mockito.verify(specialAvailabilities).findByGameIdAndPlayerId(gameId, playerId);
         Mockito.verifyNoMoreInteractions(specialAvailabilities);
+    }
+
+    @Test
+    void get_servesTheGamesVictoryRules() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
+        var rules = new VictoryRules(gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, null);
+        given(victoryRules.findByGameId(gameId)).willReturn(Optional.of(rules));
+
+        assertThat(handler.get(gameId, playerId).victory()).isEqualTo(rules);
+    }
+
+    @Test
+    void get_withoutVictoryRules_servesNone() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
+
+        assertThat(handler.get(gameId, playerId).victory()).isNull();
+    }
+
+    @Test
+    void get_marksOnlyTheCallersBlockedAnnihilateOfThatRound() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_2, 2, 2);
+        var blockedAnnihilate = special("ANNIHILATE", 1);
+        var laterAnnihilate = special("ANNIHILATE", 2);
+        given(playerSubmissions.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 2))
+                .willReturn(List.of(blockedAnnihilate, laterAnnihilate));
+        given(blockedAnnihilations.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 2))
+                .willReturn(List.of(new BlockedAnnihilation(gameId, playerId, 2, 1)));
+
+        var submissions = handler.get(gameId, playerId).mySubmissions();
+
+        assertThat(submissions)
+                .containsExactly(
+                        blockedAnnihilate.withEffect(PlayerSubmission.Effect.BLOCKED_BY_CHAIN_PROTECTION),
+                        laterAnnihilate);
+    }
+
+    private PlayerSubmission special(String specialAction, int roundNumber) {
+        return new PlayerSubmission(
+                gameId,
+                playerId,
+                2,
+                roundNumber,
+                PlayerSubmission.SubmissionWindow.ACTION,
+                PlayerSubmission.SubmissionChoice.SPECIAL,
+                null,
+                specialAction,
+                null);
     }
 
     @Test

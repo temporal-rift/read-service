@@ -3,6 +3,7 @@ package io.github.temporalrift.read.projection.infrastructure.adapter.in.rest;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -40,6 +41,7 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.Deadlines;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.DealtHandCard;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.EligibleResolutionCard;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.EraStanding;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.EventOutcome;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ExposeSignature;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.Faction;
@@ -51,6 +53,7 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.GameResult;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.GameWinner;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.HandCard;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.MatchPoints;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.MySubmission;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.OpenParadox;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ParadoxType;
@@ -75,6 +78,7 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.SubmissionTargets;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.SubmissionWindow;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.SubmittedCard;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.VictoryRules;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.WinCondition;
 
 /** Maps projection query results to generated response DTOs. */
@@ -101,8 +105,9 @@ final class ProjectionRestMapper {
                         .map(ProjectionRestMapper::toActiveEvent)
                         .toList(),
                 result.players().stream()
-                        .map(ProjectionRestMapper::toPlayerInGame)
+                        .map(player -> toPlayerInGame(player, result.victory()))
                         .toList());
+        response.setVictory(toVictoryRules(result.victory()));
         response.setMyFaction(toFaction(result.myFaction()));
         response.setMySpecialActions(toSpecialActions(result.myFaction()));
         response.setMyJammedUntilRound(result.myJammedUntilRound());
@@ -283,6 +288,9 @@ final class ProjectionRestMapper {
         if (domain.specialAction() != null) {
             response.setSpecialAction(SpecialAction.valueOf(domain.specialAction()));
         }
+        if (domain.effect() != null) {
+            response.setEffect(MySubmission.EffectEnum.fromValue(domain.effect().name()));
+        }
         if (domain.targets() != null) {
             var targets = domain.targets();
             response.setTargets(new SubmissionTargets()
@@ -325,7 +333,8 @@ final class ProjectionRestMapper {
                         })
                         .toList(),
                 domain.finalScores().stream()
-                        .map(score -> new FinalScore(score.playerId(), score.score()))
+                        .map(score -> new FinalScore(score.playerId(), score.score())
+                                .matchPoints(toMatchPoints(score.matchPoints())))
                         .toList(),
                 GameResult.RevealBoundaryEnum.FACTIONS_AND_SCORES_PUBLIC);
     }
@@ -460,6 +469,13 @@ final class ProjectionRestMapper {
                         : era.cascadedEvents().stream()
                                 .map(event -> new CascadedEvent(event.eventId(), event.title()))
                                 .toList());
+        // Null leaves the key out: the generated list defaults to empty, and a total race has no standings.
+        response.setStandings(
+                era.standings() == null
+                        ? null
+                        : era.standings().stream()
+                                .map(ProjectionRestMapper::toEraStanding)
+                                .toList());
         return response;
     }
 
@@ -553,10 +569,36 @@ final class ProjectionRestMapper {
                 outcomes);
     }
 
-    private static PlayerInGame toPlayerInGame(GamePlayer domain) {
+    private static PlayerInGame toPlayerInGame(
+            GamePlayer domain, io.github.temporalrift.read.projection.domain.model.VictoryRules victory) {
         var playerInGame = new PlayerInGame(domain.playerId(), domain.score(), domain.isConnected());
         playerInGame.setFaction(toFaction(domain.faction()));
         playerInGame.setPlayerName(domain.playerName());
+        playerInGame.setMatchPoints(victory == null ? null : toMatchPoints(victory.matchPointsOf(domain)));
         return playerInGame;
+    }
+
+    private static VictoryRules toVictoryRules(
+            io.github.temporalrift.read.projection.domain.model.VictoryRules domain) {
+        if (domain == null) {
+            return null;
+        }
+        var response = new VictoryRules(
+                VictoryRules.StandingsFormatEnum.fromValue(
+                        domain.standingsFormat().name()),
+                domain.normalVictory());
+        // Null leaves the key out: the generated list defaults to empty, which would read as "no awards".
+        response.setPlacementAwards(
+                domain.placementAwards() == null ? null : new ArrayList<>(domain.placementAwards()));
+        response.setWinScoreThreshold(domain.winScoreThreshold());
+        return response;
+    }
+
+    private static MatchPoints toMatchPoints(io.github.temporalrift.read.projection.domain.model.MatchPoints domain) {
+        return domain == null ? null : new MatchPoints(domain.numerator(), domain.denominator());
+    }
+
+    private static EraStanding toEraStanding(io.github.temporalrift.read.projection.domain.model.EraStanding domain) {
+        return new EraStanding(domain.playerId(), domain.eraScore(), toMatchPoints(domain.eraAward()));
     }
 }
