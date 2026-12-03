@@ -55,20 +55,15 @@ class GameVictoryRulesEntity {
         return new VictoryRules(
                 gameId,
                 VictoryRules.StandingsFormat.valueOf(standingsFormat),
-                awards(),
+                placementAwards == null ? null : awards(placementAwards),
                 normalVictory,
                 winScoreThreshold);
     }
 
-    private List<Integer> awards() {
-        if (placementAwards == null) {
-            return null;
-        }
-        if (placementAwards.isEmpty()) {
+    private static List<Integer> awards(String joined) {
+        if (joined.isEmpty()) {
             return List.of();
         }
-        return Arrays.stream(placementAwards.split(SEPARATOR))
-                .map(Integer::valueOf)
-                .toList();
+        return Arrays.stream(joined.split(SEPARATOR)).map(Integer::valueOf).toList();
     }
 }

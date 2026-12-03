@@ -28,16 +28,14 @@ public record VictoryRules(
     }
 
     /**
-     * The seat's public match points: its latest cumulative value, {@link MatchPoints#ZERO} before the first standings
-     * of an era-placement game, and null (absent) in a total race.
+     * The seat as every channel serves it: its latest cumulative match points, {@link MatchPoints#ZERO} before the
+     * first standings of an era-placement game, and none in a total race.
      */
-    public MatchPoints matchPointsOf(GamePlayer player) {
+    public GamePlayer publicView(GamePlayer player) {
         if (!isEraPlacement()) {
-            return null;
+            return player.withServedMatchPoints(null);
         }
-        return player.matchPoints() == null
-                ? MatchPoints.ZERO
-                : player.matchPoints().value();
+        return player.matchPoints() == null ? player.withServedMatchPoints(MatchPoints.ZERO) : player;
     }
 
     public enum StandingsFormat {

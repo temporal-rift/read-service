@@ -7,7 +7,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import io.github.temporalrift.read.projection.domain.model.CumulativeMatchPoints;
 import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 
@@ -60,7 +59,7 @@ class GamePlayerEntity {
         this.faction = domain.faction();
         this.playerName = domain.playerName();
         this.seatIndex = domain.seatIndex();
-        setMatchPoints(domain.matchPoints());
+        setMatchPoints(domain.matchPoints(), domain.matchPointsEra());
     }
 
     static GamePlayerEntity fromDomain(UUID id, UUID gameId, GamePlayer domain) {
@@ -75,10 +74,8 @@ class GamePlayerEntity {
                 faction,
                 playerName,
                 seatIndex,
-                matchPointsEra == null
-                        ? null
-                        : new CumulativeMatchPoints(
-                                matchPointsEra, new MatchPoints(matchPointsNumerator, matchPointsDenominator)));
+                matchPointsEra == null ? null : new MatchPoints(matchPointsNumerator, matchPointsDenominator),
+                matchPointsEra);
     }
 
     UUID getId() {
@@ -113,11 +110,10 @@ class GamePlayerEntity {
         this.seatIndex = seatIndex;
     }
 
-    void setMatchPoints(CumulativeMatchPoints matchPoints) {
-        this.matchPointsEra = matchPoints == null ? null : matchPoints.throughEra();
-        this.matchPointsNumerator =
-                matchPoints == null ? null : matchPoints.value().numerator();
-        this.matchPointsDenominator =
-                matchPoints == null ? null : matchPoints.value().denominator();
+    void setMatchPoints(MatchPoints matchPoints, Integer era) {
+        var stored = era == null ? null : matchPoints;
+        this.matchPointsEra = stored == null ? null : era;
+        this.matchPointsNumerator = stored == null ? null : stored.numerator();
+        this.matchPointsDenominator = stored == null ? null : stored.denominator();
     }
 }

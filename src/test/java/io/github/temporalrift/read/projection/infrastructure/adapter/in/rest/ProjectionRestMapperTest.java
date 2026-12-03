@@ -1252,7 +1252,8 @@ class ProjectionRestMapperTest {
                         .withMatchPoints(1, new io.github.temporalrift.read.projection.domain.model.MatchPoints(5, 2)),
                 new GamePlayer(fresh, 4, true, null, "Bo"));
 
-        var response = toResponse(resultWithStandings(players, List.of(), rules));
+        var response = toResponse(
+                resultWithStandings(players.stream().map(rules::publicView).toList(), List.of(), rules));
 
         assertThat(response.getVictory().getStandingsFormat().getValue()).isEqualTo("ERA_PLACEMENT");
         assertThat(response.getVictory().getPlacementAwards()).containsExactly(3, 2, 1);
@@ -1274,7 +1275,7 @@ class ProjectionRestMapperTest {
                 null,
                 true,
                 30);
-        var players = List.of(new GamePlayer(UUID.randomUUID(), 9, true, null, "Ada"));
+        var players = List.of(rules.publicView(new GamePlayer(UUID.randomUUID(), 9, true, null, "Ada")));
 
         var response = toResponse(resultWithStandings(players, List.of(), rules));
 

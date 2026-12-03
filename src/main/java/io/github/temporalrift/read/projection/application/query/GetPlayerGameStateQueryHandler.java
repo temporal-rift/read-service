@@ -47,7 +47,13 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
         var gameProjection = stores.gameProjections()
                 .findByGameId(gameId)
                 .orElseThrow(() -> new PlayerNotInGameException(gameId, playerId));
-        var players = stores.gamePlayers().findByGameId(gameId);
+        var victory = stores.victoryRules().findByGameId(gameId).orElse(null);
+        // Resolved once here so every channel serving this result shows the same public match points.
+        var players = victory == null
+                ? stores.gamePlayers().findByGameId(gameId)
+                : stores.gamePlayers().findByGameId(gameId).stream()
+                        .map(victory::publicView)
+                        .toList();
         var myScore = players.stream()
                 .filter(p -> p.playerId().equals(playerId))
                 .findFirst()
@@ -143,7 +149,7 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                         : null,
                 gameProjection.winScoreThreshold(),
                 inActionRound ? currentRoundAvailability(gameProjection, playerId) : null,
-                stores.victoryRules().findByGameId(gameId).orElse(null));
+                victory);
     }
 
     /** The caller's own decisions, each with the caller-only effect a later fact attached to it. */

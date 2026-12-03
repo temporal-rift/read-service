@@ -31,6 +31,7 @@ import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
+import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
 import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
@@ -241,6 +242,33 @@ class GetPlayerGameStateQueryHandlerTest {
         given(victoryRules.findByGameId(gameId)).willReturn(Optional.of(rules));
 
         assertThat(handler.get(gameId, playerId).victory()).isEqualTo(rules);
+    }
+
+    @Test
+    void get_eraPlacement_servesZeroBeforeTheFirstStandingsAndTheStoredValueAfter() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_1, 2, 1);
+        var placed = new GamePlayer(UUID.randomUUID(), 3, true, null).withMatchPoints(1, new MatchPoints(5, 2));
+        given(gamePlayers.findByGameId(gameId)).willReturn(List.of(new GamePlayer(playerId, 0, true, null), placed));
+        given(victoryRules.findByGameId(gameId))
+                .willReturn(Optional.of(new VictoryRules(
+                        gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, null)));
+
+        assertThat(handler.get(gameId, playerId).players())
+                .extracting(GamePlayer::matchPoints)
+                .containsExactly(MatchPoints.ZERO, new MatchPoints(5, 2));
+    }
+
+    @Test
+    void get_totalRace_servesNoMatchPoints() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_1, 2, 1);
+        given(gamePlayers.findByGameId(gameId))
+                .willReturn(List.of(new GamePlayer(playerId, 0, true, null).withMatchPoints(1, new MatchPoints(2, 1))));
+        given(victoryRules.findByGameId(gameId))
+                .willReturn(Optional.of(new VictoryRules(gameId, VictoryRules.StandingsFormat.TOTAL, null, true, 30)));
+
+        assertThat(handler.get(gameId, playerId).players())
+                .extracting(GamePlayer::matchPoints)
+                .containsOnlyNulls();
     }
 
     @Test

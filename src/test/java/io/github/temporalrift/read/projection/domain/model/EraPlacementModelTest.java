@@ -17,16 +17,7 @@ class EraPlacementModelTest {
     void matchPointsRejectANegativeNumeratorOrANonPositiveDenominator() {
         assertThatThrownBy(() -> new MatchPoints(-1, 1)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new MatchPoints(1, 0)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(MatchPoints.ZERO).isEqualTo(new MatchPoints(0, 1));
-    }
-
-    @Test
-    void cumulativeMatchPointsAreSupersededOnlyByALaterEra() {
-        var throughTwo = new CumulativeMatchPoints(2, new MatchPoints(5, 2));
-
-        assertThat(throughTwo.isSupersededBy(3)).isTrue();
-        assertThat(throughTwo.isSupersededBy(2)).isFalse();
-        assertThat(throughTwo.isSupersededBy(1)).isFalse();
+        assertThat(new MatchPoints(0, 1)).isEqualTo(MatchPoints.ZERO);
     }
 
     @Test
@@ -34,32 +25,46 @@ class EraPlacementModelTest {
         var player = new GamePlayer(PLAYER_ID, 7, true, null);
 
         var afterTwo = player.withMatchPoints(2, new MatchPoints(3, 1));
+        var afterSameTwo = afterTwo.withMatchPoints(2, new MatchPoints(9, 1));
         var afterStaleOne = afterTwo.withMatchPoints(1, new MatchPoints(1, 1));
         var afterThree = afterTwo.withMatchPoints(3, new MatchPoints(7, 2));
 
-        assertThat(afterTwo.matchPoints()).isEqualTo(new CumulativeMatchPoints(2, new MatchPoints(3, 1)));
+        assertThat(afterTwo.matchPoints()).isEqualTo(new MatchPoints(3, 1));
+        assertThat(afterTwo.matchPointsEra()).isEqualTo(2);
         assertThat(afterTwo.score()).isEqualTo(7);
+        assertThat(afterSameTwo).isSameAs(afterTwo);
         assertThat(afterStaleOne).isSameAs(afterTwo);
-        assertThat(afterThree.matchPoints().value()).isEqualTo(new MatchPoints(7, 2));
+        assertThat(afterThree.matchPoints()).isEqualTo(new MatchPoints(7, 2));
+        assertThat(afterThree.matchPointsEra()).isEqualTo(3);
     }
 
     @Test
-    void matchPointsOfAreAbsentInATotalRace() {
+    void aMatchPointsEraNeedsMatchPoints() {
+        assertThatThrownBy(() -> new GamePlayer(PLAYER_ID, 0, true, null, null, null, null, 1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void publicViewServesNoMatchPointsInATotalRace() {
         var rules = new VictoryRules(GAME_ID, VictoryRules.StandingsFormat.TOTAL, null, true, 30);
-        var player = new GamePlayer(PLAYER_ID, 0, true, null).withMatchPoints(1, new MatchPoints(2, 1));
+        var player = new GamePlayer(PLAYER_ID, 4, true, null).withMatchPoints(1, new MatchPoints(2, 1));
 
-        assertThat(rules.matchPointsOf(player)).isNull();
+        var served = rules.publicView(player);
+
+        assertThat(served.matchPoints()).isNull();
+        assertThat(served.score()).isEqualTo(4);
     }
 
     @Test
-    void matchPointsOfAreZeroBeforeTheFirstStandingsAndTheStoredValueAfter() {
+    void publicViewServesZeroBeforeTheFirstStandingsAndTheStoredValueAfter() {
         var rules =
                 new VictoryRules(GAME_ID, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 2, 1), false, null);
         var fresh = new GamePlayer(PLAYER_ID, 0, true, null);
+        var placed = fresh.withMatchPoints(1, new MatchPoints(5, 2));
 
-        assertThat(rules.matchPointsOf(fresh)).isEqualTo(MatchPoints.ZERO);
-        assertThat(rules.matchPointsOf(fresh.withMatchPoints(1, new MatchPoints(5, 2))))
-                .isEqualTo(new MatchPoints(5, 2));
+        assertThat(rules.publicView(fresh).matchPoints()).isEqualTo(MatchPoints.ZERO);
+        assertThat(rules.publicView(fresh).matchPointsEra()).isNull();
+        assertThat(rules.publicView(placed)).isSameAs(placed);
     }
 
     @Test

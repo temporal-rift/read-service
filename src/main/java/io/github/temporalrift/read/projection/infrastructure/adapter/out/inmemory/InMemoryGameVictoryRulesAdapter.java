@@ -16,21 +16,21 @@ import io.github.temporalrift.read.shared.inmemory.Table;
 @Profile("in-memory")
 class InMemoryGameVictoryRulesAdapter implements GameVictoryRulesRepository {
 
-    private static final RowKey RULES = RowKey.of("victory-rules");
+    private static final RowKey ROW = RowKey.of("victory-rules");
 
-    private final Table<UUID, VictoryRules> rules;
+    private final Table<UUID, VictoryRules> table;
 
     InMemoryGameVictoryRulesAdapter(InMemoryDatabase database) {
-        this.rules = database.table("game_victory_rules", false);
+        this.table = database.table("game_victory_rules", false);
     }
 
     @Override
     public Optional<VictoryRules> findByGameId(UUID gameId) {
-        return rules.find(gameId, RULES);
+        return table.find(gameId, ROW);
     }
 
     @Override
     public void saveIfAbsent(VictoryRules victoryRules) {
-        rules.putIfAbsent(victoryRules.gameId(), RULES, victoryRules);
+        table.putIfAbsent(victoryRules.gameId(), ROW, victoryRules);
     }
 }

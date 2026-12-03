@@ -105,7 +105,7 @@ final class ProjectionRestMapper {
                         .map(ProjectionRestMapper::toActiveEvent)
                         .toList(),
                 result.players().stream()
-                        .map(player -> toPlayerInGame(player, result.victory()))
+                        .map(ProjectionRestMapper::toPlayerInGame)
                         .toList());
         response.setVictory(toVictoryRules(result.victory()));
         response.setMyFaction(toFaction(result.myFaction()));
@@ -569,12 +569,11 @@ final class ProjectionRestMapper {
                 outcomes);
     }
 
-    private static PlayerInGame toPlayerInGame(
-            GamePlayer domain, io.github.temporalrift.read.projection.domain.model.VictoryRules victory) {
+    private static PlayerInGame toPlayerInGame(GamePlayer domain) {
         var playerInGame = new PlayerInGame(domain.playerId(), domain.score(), domain.isConnected());
         playerInGame.setFaction(toFaction(domain.faction()));
         playerInGame.setPlayerName(domain.playerName());
-        playerInGame.setMatchPoints(victory == null ? null : toMatchPoints(victory.matchPointsOf(domain)));
+        playerInGame.setMatchPoints(toMatchPoints(domain.matchPoints()));
         return playerInGame;
     }
 
