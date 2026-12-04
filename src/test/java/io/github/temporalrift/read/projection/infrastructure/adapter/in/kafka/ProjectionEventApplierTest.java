@@ -49,6 +49,7 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Spe
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionAvailabilityReportedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionUnavailableReason;
+import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStandingsUpdatedPayload;
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoreUpdate;
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoresUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.CardGrade;
@@ -83,6 +84,7 @@ import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.Wi
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedEventBandState;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedOutcomeBandState;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AnnihilationResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainBrokenPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedChainLink;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedPayload;
@@ -99,6 +101,7 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.P
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedOutcomeState;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedPayload;
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
+import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
 import io.github.temporalrift.read.projection.domain.model.CarryOverState;
 import io.github.temporalrift.read.projection.domain.model.ChainStatus;
 import io.github.temporalrift.read.projection.domain.model.DeclarationOffer;
@@ -115,6 +118,7 @@ import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
+import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
 import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
@@ -133,6 +137,8 @@ import io.github.temporalrift.read.projection.domain.model.RoundActionSummary;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
+import io.github.temporalrift.read.projection.domain.model.VictoryRules;
+import io.github.temporalrift.read.projection.domain.port.out.BlockedAnnihilationRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationOfferRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationWindowRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DetectedParadoxRepository;
@@ -142,6 +148,7 @@ import io.github.temporalrift.read.projection.domain.port.out.GameActiveEventRep
 import io.github.temporalrift.read.projection.domain.port.out.GameChainRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GamePlayerRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
+import io.github.temporalrift.read.projection.domain.port.out.GameVictoryRulesRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerGameStateRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerSubmissionRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PublicBandRepository;
@@ -213,6 +220,12 @@ class ProjectionEventApplierTest {
     @Mock
     SpecialAvailabilityRepository specialAvailabilities;
 
+    @Mock
+    GameVictoryRulesRepository victoryRules;
+
+    @Mock
+    BlockedAnnihilationRepository blockedAnnihilations;
+
     private ProjectionEventApplier applier;
 
     private final UUID gameId = UUID.randomUUID();
@@ -241,7 +254,9 @@ class ProjectionEventApplierTest {
                 resolutionCardOffers,
                 detectedParadoxes,
                 terminalResults,
-                specialAvailabilities));
+                specialAvailabilities,
+                victoryRules,
+                blockedAnnihilations));
     }
 
     private SpecialActionAvailabilityReportedPayload availabilityFact(UUID playerId, int eraNumber, int roundNumber) {
@@ -341,7 +356,8 @@ class ProjectionEventApplierTest {
                 List.of(new GameStartedPlayer(player1, "Ada"), new GameStartedPlayer(player2, "Ben")),
                 3,
                 30,
-                20));
+                20,
+                null));
 
         then(gameProjections).should().save(new GameProjection(gameId, 0, Phase.LOBBY).withWinScoreThreshold(20));
         then(gamePlayers).should().save(gameId, new GamePlayer(player1, 0, true, null, "Ada", 0));
@@ -359,7 +375,7 @@ class ProjectionEventApplierTest {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 25));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 25, null));
 
         then(gameProjections).should(never()).save(any());
     }
@@ -371,7 +387,7 @@ class ProjectionEventApplierTest {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 0));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 0, null));
 
         then(gameProjections).should(never()).save(any());
         then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 0, true, null, "Ada", 0));
@@ -393,7 +409,8 @@ class ProjectionEventApplierTest {
                 List.of(new GameStartedPlayer(player1, maxName), new GameStartedPlayer(player2, otherMaxName)),
                 3,
                 30,
-                20));
+                20,
+                null));
 
         then(gamePlayers).should().save(gameId, new GamePlayer(player1, 0, true, null, maxName, 0));
         then(gamePlayers).should().save(gameId, new GamePlayer(player2, 0, true, null, otherMaxName, 1));
@@ -414,7 +431,7 @@ class ProjectionEventApplierTest {
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.of(existingPlayer));
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 20));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 20, null));
 
         then(gameProjections).should().save(existingProjection.withWinScoreThreshold(20));
         then(playerGameStates).should().save(existingPlayerState);
@@ -431,7 +448,7 @@ class ProjectionEventApplierTest {
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 20));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 20, null));
 
         then(playerGameStates).should().save(new PlayerGameState(gameId, playerId, "ERASERS", List.of()));
     }
@@ -445,7 +462,7 @@ class ProjectionEventApplierTest {
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 20));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 20, null));
 
         then(playerGameStates).should().save(new PlayerGameState(gameId, playerId, null, List.of(card)));
     }
@@ -458,7 +475,7 @@ class ProjectionEventApplierTest {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 20));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, 20, null));
 
         then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 0, false, null, "Ada", 0));
     }
@@ -1070,7 +1087,9 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GamePlayer(playerId, 10, true, "ERASERS")));
 
         applier.applyGameEnded(new GameEndedPayload(
-                gameId, "WIN_CONDITION_MET", List.of(new GameEndedPlayerScoreResult(playerId, Faction.ERASERS, 20))));
+                gameId,
+                "WIN_CONDITION_MET",
+                List.of(new GameEndedPlayerScoreResult(playerId, Faction.ERASERS, 20, null))));
 
         then(gameProjections).should().save(new GameProjection(gameId, 3, Phase.GAME_ENDED));
         then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 20, true, "ERASERS"));
@@ -1863,6 +1882,7 @@ class ProjectionEventApplierTest {
                         io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.Faction.PROPHETS,
                         4,
                         "REASON",
+                        null,
                         8))));
 
         then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 8, true, "PROPHETS"));
@@ -2831,7 +2851,9 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.RESOLUTION)));
 
         applier.applyGameEnded(new GameEndedPayload(
-                gameId, "WIN_CONDITION_MET", List.of(new GameEndedPlayerScoreResult(playerId, Faction.WEAVERS, 20))));
+                gameId,
+                "WIN_CONDITION_MET",
+                List.of(new GameEndedPlayerScoreResult(playerId, Faction.WEAVERS, 20, null))));
 
         then(terminalResults)
                 .should()
@@ -2855,8 +2877,8 @@ class ProjectionEventApplierTest {
                 gameId,
                 "ALL_PLAYERS_ABANDONED",
                 List.of(
-                        new GameEndedPlayerScoreResult(firstPlayer, Faction.PROPHETS, 12),
-                        new GameEndedPlayerScoreResult(secondPlayer, Faction.WEAVERS, 7))));
+                        new GameEndedPlayerScoreResult(firstPlayer, Faction.PROPHETS, 12, null),
+                        new GameEndedPlayerScoreResult(secondPlayer, Faction.WEAVERS, 7, null))));
 
         then(terminalResults)
                 .should()
@@ -3165,5 +3187,230 @@ class ProjectionEventApplierTest {
                 gameId, 2, UUID.randomUUID(), List.of(ActivistDeclarationMode.RALLY)));
 
         then(declarationOffers).should(never()).saveIfAbsent(any());
+    }
+
+    private static io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStanding standing(
+            UUID playerId, int eraScore, int awardNumerator, int awardDenominator, int numerator, int denominator) {
+        return new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStanding(
+                playerId,
+                eraScore,
+                true,
+                new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.MatchPoints(
+                        awardNumerator, awardDenominator),
+                new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.MatchPoints(
+                        numerator, denominator));
+    }
+
+    @Test
+    void applyGameStarted_storesTheVictoryRulesUnchanged() {
+        applier.applyGameStarted(new GameStartedPayload(
+                gameId,
+                UUID.randomUUID(),
+                List.of(),
+                3,
+                30,
+                20,
+                new io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.VictoryRules(
+                        io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat
+                                .ERA_PLACEMENT,
+                        List.of(2, 1),
+                        false,
+                        null)));
+
+        then(victoryRules)
+                .should()
+                .saveIfAbsent(new VictoryRules(
+                        gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(2, 1), false, null));
+    }
+
+    @Test
+    void applyGameStarted_withoutVictoryRules_storesNone() {
+        applier.applyGameStarted(new GameStartedPayload(gameId, UUID.randomUUID(), List.of(), 3, 30, 20, null));
+
+        then(victoryRules).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void applyGameStarted_withAnUnknownStandingsFormat_storesNone() {
+        applier.applyGameStarted(new GameStartedPayload(
+                gameId,
+                UUID.randomUUID(),
+                List.of(),
+                3,
+                30,
+                20,
+                new io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.VictoryRules(
+                        io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat.UNKNOWN,
+                        null,
+                        false,
+                        null)));
+
+        then(victoryRules).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void applyEraStandingsUpdated_setsEachSeatsCumulativeMatchPoints() {
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var third = UUID.randomUUID();
+        for (var playerId : List.of(first, second, third)) {
+            given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId))
+                    .willReturn(Optional.of(new GamePlayer(playerId, 0, true, null)));
+        }
+
+        applier.applyEraStandingsUpdated(new EraStandingsUpdatedPayload(
+                gameId,
+                1,
+                List.of(
+                        standing(first, 9, 2, 1, 2, 1),
+                        standing(second, 5, 1, 2, 1, 2),
+                        standing(third, 5, 1, 2, 1, 2))));
+
+        then(gamePlayers)
+                .should()
+                .save(gameId, new GamePlayer(first, 0, true, null).withMatchPoints(1, new MatchPoints(2, 1)));
+        then(gamePlayers)
+                .should()
+                .save(gameId, new GamePlayer(second, 0, true, null).withMatchPoints(1, new MatchPoints(1, 2)));
+        then(gamePlayers)
+                .should()
+                .save(gameId, new GamePlayer(third, 0, true, null).withMatchPoints(1, new MatchPoints(1, 2)));
+    }
+
+    @Test
+    void applyEraStandingsUpdated_forAnOlderEra_keepsTheLaterMatchPoints() {
+        var playerId = UUID.randomUUID();
+        var stored = new GamePlayer(playerId, 0, true, null).withMatchPoints(2, new MatchPoints(5, 2));
+        given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.of(stored));
+
+        applier.applyEraStandingsUpdated(
+                new EraStandingsUpdatedPayload(gameId, 1, List.of(standing(playerId, 4, 1, 1, 1, 1))));
+
+        then(gamePlayers).should(never()).save(any(), any());
+        then(gameProjections).should(never()).save(any());
+    }
+
+    @Test
+    void malformedStandingsRejectTheWholeFactBeforeWritingAnySeat() {
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var payload = new EraStandingsUpdatedPayload(
+                gameId, 1, List.of(standing(first, 9, 2, 1, 2, 1), standing(second, 5, 1, 2, 1, 0)));
+
+        assertThatThrownBy(() -> applier.applyEraStandingsUpdated(payload))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("denominator");
+        then(gamePlayers).shouldHaveNoInteractions();
+        then(gameProjections).should(never()).save(any());
+    }
+
+    @Test
+    void endedGameIgnoresLateScoreAndStandingsUpdates() {
+        var playerId = UUID.randomUUID();
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.GAME_ENDED)));
+
+        applier.applyScoresUpdated(
+                new ScoresUpdatedPayload(gameId, 1, List.of(new ScoreUpdate(playerId, null, 2, "REASON", null, 6))));
+        applier.applyEraStandingsUpdated(
+                new EraStandingsUpdatedPayload(gameId, 1, List.of(standing(playerId, 4, 1, 1, 1, 1))));
+
+        then(gamePlayers).shouldHaveNoInteractions();
+        then(gameProjections).should(never()).save(any());
+    }
+
+    @Test
+    void applyGameEnded_copiesFinalMatchPointsWhenPresent() {
+        var placed = UUID.randomUUID();
+        var total = UUID.randomUUID();
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 3, Phase.RESOLUTION)));
+
+        applier.applyGameEnded(new GameEndedPayload(
+                gameId,
+                "ERA_LIMIT_REACHED",
+                List.of(
+                        new GameEndedPlayerScoreResult(
+                                placed,
+                                Faction.WEAVERS,
+                                14,
+                                new io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.MatchPoints(
+                                        5, 2)),
+                        new GameEndedPlayerScoreResult(total, Faction.ERASERS, 9, null))));
+
+        then(terminalResults)
+                .should()
+                .saveEndReasonAndScores(
+                        gameId,
+                        "ERA_LIMIT_REACHED",
+                        List.of(
+                                new TerminalResult.TerminalScore(placed, "WEAVERS", 14, new MatchPoints(5, 2)),
+                                new TerminalResult.TerminalScore(total, "ERASERS", 9, null)));
+        then(blockedAnnihilations).should().deleteByGameId(gameId);
+    }
+
+    @Test
+    void applyAnnihilationResolved_whenBlocked_recordsTheCallerOnlyFact() {
+        var eraser = UUID.randomUUID();
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_2)));
+
+        applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
+                gameId, 2, 2, eraser, UUID.randomUUID(), UUID.randomUUID(), false, true, true));
+
+        then(blockedAnnihilations).should().saveIfAbsent(new BlockedAnnihilation(gameId, eraser, 2, 2));
+    }
+
+    @Test
+    void applyAnnihilationResolved_notBlocked_recordsNothing() {
+        applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
+                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, true, null));
+        applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
+                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, true, false));
+
+        then(blockedAnnihilations).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void applyAnnihilationResolved_forAPastEra_recordsNothing() {
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 3, Phase.ERA_START)));
+
+        applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
+                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), false, true, true));
+
+        then(blockedAnnihilations).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void applyEraEnded_clearsTheErasBlockedAnnihilations() {
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.RESOLUTION)));
+
+        applier.applyEraEnded(new EraEndedPayload(gameId, 2, 0, 3));
+
+        then(blockedAnnihilations).should().deleteByGameIdAndEraNumber(gameId, 2);
+    }
+
+    @Test
+    void applyChainLinkInvalidated_byAnAnnihilatedOutcome_clearsThePendingLinkAndKeepsLength() {
+        var chainId = UUID.randomUUID();
+        var link = new GameChain.PendingLink(UUID.randomUUID(), UUID.randomUUID());
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
+        given(gameChains.findByGameId(gameId))
+                .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 1, link)));
+
+        applier.applyChainLinkInvalidated(new ChainLinkInvalidatedPayload(
+                gameId,
+                1,
+                chainId,
+                UUID.randomUUID(),
+                link.eventId(),
+                link.outcomeId(),
+                1,
+                io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.Cause.OUTCOME_ANNIHILATED));
+
+        then(gameChains).should().save(gameId, new GameChain(gameId, chainId, ChainStatus.ACTIVE, 1));
     }
 }

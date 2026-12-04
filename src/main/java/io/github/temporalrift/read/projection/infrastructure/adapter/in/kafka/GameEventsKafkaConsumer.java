@@ -81,7 +81,8 @@ class GameEventsKafkaConsumer {
                     .ACTIVIST_DECLARATION_RECORDED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.EXPOSE_SIGNATURE_REVEALED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.EXPOSE_BEHAVIOR_CHANGED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.SCORES_UPDATED_EVENT_TYPE);
+            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.SCORES_UPDATED_EVENT_TYPE,
+            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ERA_STANDINGS_UPDATED_EVENT_TYPE);
 
     // The subset of KNOWN_EVENT_TYPES that ProjectionEventApplier actually projects; gating dispatch() on
     // this avoids the generated dispatchers' eager deserialization for a known-but-unprojected type.
@@ -124,7 +125,8 @@ class GameEventsKafkaConsumer {
                     .ACTIVIST_DECLARATION_RECORDED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.EXPOSE_SIGNATURE_REVEALED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.EXPOSE_BEHAVIOR_CHANGED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.SCORES_UPDATED_EVENT_TYPE);
+            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.SCORES_UPDATED_EVENT_TYPE,
+            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ERA_STANDINGS_UPDATED_EVENT_TYPE);
 
     private final InboundEventAdmission admission;
     private final SessionEventDispatcher session;

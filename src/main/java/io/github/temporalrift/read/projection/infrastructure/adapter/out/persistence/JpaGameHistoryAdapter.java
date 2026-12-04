@@ -29,6 +29,15 @@ class JpaGameHistoryAdapter implements GameHistoryRepository {
     }
 
     @Override
+    public GameHistoryProjection findOrCreateForUpdate(UUID gameId, int eraNumber) {
+        repository.insertEmptyIfAbsent(UUID.randomUUID(), gameId, eraNumber);
+        return repository
+                .lockByGameIdAndEraNumber(gameId, eraNumber)
+                .orElseThrow()
+                .toDomain(objectMapper);
+    }
+
+    @Override
     public List<GameHistoryProjection> findByGameId(UUID gameId) {
         return repository.findByGameIdOrderByEraNumberAsc(gameId).stream()
                 .map(entity -> entity.toDomain(objectMapper))

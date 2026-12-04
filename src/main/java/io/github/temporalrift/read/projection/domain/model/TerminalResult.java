@@ -27,5 +27,11 @@ public record TerminalResult(
         }
     }
 
-    public record TerminalScore(UUID playerId, String faction, int score) {}
+    /** @param matchPoints the seat's final cumulative match points; null in a total race */
+    public record TerminalScore(UUID playerId, String faction, int score, MatchPoints matchPoints) {
+
+        public TerminalScore(UUID playerId, String faction, int score) {
+            this(playerId, faction, score, null);
+        }
+    }
 }

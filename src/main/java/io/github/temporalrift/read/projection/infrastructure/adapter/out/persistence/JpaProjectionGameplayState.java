@@ -28,6 +28,7 @@ class JpaProjectionGameplayState implements GameplayState {
             "declaration_window",
             "foresight_preview",
             "game_active_event",
+            "game_blocked_annihilation",
             "game_chain_projection",
             "game_declaration",
             "game_detected_paradox",
@@ -40,6 +41,7 @@ class JpaProjectionGameplayState implements GameplayState {
             "game_terminal_final_score",
             "game_terminal_result",
             "game_terminal_winner",
+            "game_victory_rules",
             "player_game_state",
             "player_submission",
             "resolution_card_offer",
@@ -54,6 +56,7 @@ class JpaProjectionGameplayState implements GameplayState {
                 OR EXISTS (SELECT 1 FROM declaration_window)
                 OR EXISTS (SELECT 1 FROM foresight_preview)
                 OR EXISTS (SELECT 1 FROM game_active_event)
+                OR EXISTS (SELECT 1 FROM game_blocked_annihilation)
                 OR EXISTS (SELECT 1 FROM game_chain_projection)
                 OR EXISTS (SELECT 1 FROM game_declaration)
                 OR EXISTS (SELECT 1 FROM game_detected_paradox)
@@ -66,6 +69,7 @@ class JpaProjectionGameplayState implements GameplayState {
                 OR EXISTS (SELECT 1 FROM game_terminal_final_score)
                 OR EXISTS (SELECT 1 FROM game_terminal_result)
                 OR EXISTS (SELECT 1 FROM game_terminal_winner)
+                OR EXISTS (SELECT 1 FROM game_victory_rules)
                 OR EXISTS (SELECT 1 FROM player_game_state)
                 OR EXISTS (SELECT 1 FROM player_submission)
                 OR EXISTS (SELECT 1 FROM resolution_card_offer)

@@ -13,6 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AnnihilationResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainBrokenPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkAddedPayload;
@@ -61,7 +62,10 @@ class TimelineEventsKafkaConsumer {
             GeneratedChannelContract.CHAIN_PROTECTION_ARMED_EVENT_TYPE,
             GeneratedChannelContract.CHAIN_PROTECTION_CONSUMED_EVENT_TYPE,
             GeneratedChannelContract.CASCADE_CARRIED_FORWARD_EVENT_TYPE,
-            GeneratedChannelContract.CHAIN_RE_ANCHORED_EVENT_TYPE);
+            GeneratedChannelContract.CHAIN_RE_ANCHORED_EVENT_TYPE,
+            GeneratedChannelContract.ANNIHILATION_RESOLVED_EVENT_TYPE,
+            // Service-to-service only: claimed so it is acknowledged, never projected for players.
+            GeneratedChannelContract.MIMIC_COPY_RESOLVED_EVENT_TYPE);
 
     private final InboundEventAdmission admission;
     private final ProjectionEventApplier applier;
@@ -116,6 +120,8 @@ class TimelineEventsKafkaConsumer {
             case "ChainCompleted" -> applier.applyChainCompleted(read(message, ChainCompletedPayload.class));
             case "ChainBroken" -> applier.applyChainBroken(read(message, ChainBrokenPayload.class));
             case "ChainReAnchored" -> applier.applyChainReAnchored(read(message, ChainReAnchoredPayload.class));
+            case "AnnihilationResolved" ->
+                applier.applyAnnihilationResolved(read(message, AnnihilationResolvedPayload.class));
             default -> {
                 // Other timeline.events types aren't consumed by this projection.
             }

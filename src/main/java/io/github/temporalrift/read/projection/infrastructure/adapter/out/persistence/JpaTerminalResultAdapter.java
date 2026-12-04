@@ -42,8 +42,7 @@ class JpaTerminalResultAdapter implements TerminalResultRepository {
                                                 .orElse(null)))
                                 .toList(),
                         finalScores.findByGameIdOrderByPlayerIdAsc(gameId).stream()
-                                .map(score -> new TerminalResult.TerminalScore(
-                                        score.getPlayerId(), score.getFaction(), score.getScore()))
+                                .map(TerminalFinalScoreEntity::toDomain)
                                 .toList()));
     }
 
@@ -76,12 +75,8 @@ class JpaTerminalResultAdapter implements TerminalResultRepository {
             finalScores
                     .findByGameIdAndPlayerId(gameId, score.playerId())
                     .ifPresentOrElse(
-                            existing -> {
-                                existing.setFaction(score.faction());
-                                existing.setScore(score.score());
-                            },
-                            () -> finalScores.save(new TerminalFinalScoreEntity(
-                                    UUID.randomUUID(), gameId, score.playerId(), score.faction(), score.score())));
+                            existing -> existing.updateFrom(score),
+                            () -> finalScores.save(new TerminalFinalScoreEntity(UUID.randomUUID(), gameId, score)));
         }
     }
 

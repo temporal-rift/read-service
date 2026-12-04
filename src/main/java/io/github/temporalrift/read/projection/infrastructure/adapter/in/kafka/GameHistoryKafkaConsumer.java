@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStandingsUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraEndedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EventsDrawnPayload;
@@ -34,7 +35,8 @@ class GameHistoryKafkaConsumer {
     private static final Set<String> GAME_EVENT_TYPES = Set.of(
             GeneratedChannelContract.EVENTS_DRAWN_EVENT_TYPE,
             GeneratedChannelContract.ERA_ENDED_EVENT_TYPE,
-            GeneratedChannelContract.HAND_SELECTED_EVENT_TYPE);
+            GeneratedChannelContract.HAND_SELECTED_EVENT_TYPE,
+            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ERA_STANDINGS_UPDATED_EVENT_TYPE);
     private static final Set<String> TIMELINE_EVENT_TYPES = Set.of(
             io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OUTCOME_APPLIED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PARADOX_CASCADED_EVENT_TYPE);
@@ -81,7 +83,7 @@ class GameHistoryKafkaConsumer {
 
     private String supportedEventType(Message<Object> message, Set<String> supportedTypes) {
         var eventType = MessageHeaders.asString(message, EVENT_TYPE_HEADER);
-        return supportedTypes.contains(eventType) ? eventType : null;
+        return eventType != null && supportedTypes.contains(eventType) ? eventType : null;
     }
 
     private void dispatchGameEvent(String eventType, Message<Object> message) {
@@ -92,6 +94,9 @@ class GameHistoryKafkaConsumer {
                 applier.applyEraEnded(read(message, EraEndedPayload.class));
             case GeneratedChannelContract.HAND_SELECTED_EVENT_TYPE ->
                 applier.applyHandSelected(read(message, HandSelectedPayload.class));
+            case io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract
+                    .ERA_STANDINGS_UPDATED_EVENT_TYPE ->
+                applier.applyEraStandingsUpdated(read(message, EraStandingsUpdatedPayload.class));
             default -> throw new IllegalArgumentException("Unsupported game history event type " + eventType);
         }
     }

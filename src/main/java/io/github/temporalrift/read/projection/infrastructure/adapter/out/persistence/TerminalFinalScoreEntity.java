@@ -8,6 +8,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
+import io.github.temporalrift.read.projection.domain.model.MatchPoints;
+import io.github.temporalrift.read.projection.domain.model.TerminalResult;
+
 @Entity
 @Table(
         name = "game_terminal_final_score",
@@ -33,14 +36,36 @@ class TerminalFinalScoreEntity {
     @Column(name = "score", nullable = false)
     private int score;
 
+    @Column(name = "match_points_numerator")
+    private Integer matchPointsNumerator;
+
+    @Column(name = "match_points_denominator")
+    private Integer matchPointsDenominator;
+
     protected TerminalFinalScoreEntity() {}
 
-    TerminalFinalScoreEntity(UUID id, UUID gameId, UUID playerId, String faction, int score) {
+    TerminalFinalScoreEntity(UUID id, UUID gameId, TerminalResult.TerminalScore score) {
         this.id = id;
         this.gameId = gameId;
-        this.playerId = playerId;
-        this.faction = faction;
-        this.score = score;
+        this.playerId = score.playerId();
+        updateFrom(score);
+    }
+
+    void updateFrom(TerminalResult.TerminalScore score) {
+        this.faction = score.faction();
+        this.score = score.score();
+        this.matchPointsNumerator =
+                score.matchPoints() == null ? null : score.matchPoints().numerator();
+        this.matchPointsDenominator =
+                score.matchPoints() == null ? null : score.matchPoints().denominator();
+    }
+
+    TerminalResult.TerminalScore toDomain() {
+        return new TerminalResult.TerminalScore(
+                playerId,
+                faction,
+                score,
+                matchPointsNumerator == null ? null : new MatchPoints(matchPointsNumerator, matchPointsDenominator));
     }
 
     UUID getGameId() {
@@ -49,21 +74,5 @@ class TerminalFinalScoreEntity {
 
     UUID getPlayerId() {
         return playerId;
-    }
-
-    String getFaction() {
-        return faction;
-    }
-
-    void setFaction(String faction) {
-        this.faction = faction;
-    }
-
-    int getScore() {
-        return score;
-    }
-
-    void setScore(int score) {
-        this.score = score;
     }
 }

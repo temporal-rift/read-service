@@ -153,6 +153,12 @@ class GameHistoryEventApplierTest {
         }
 
         @Override
+        public GameHistoryProjection findOrCreateForUpdate(UUID gameId, int eraNumber) {
+            return values.computeIfAbsent(
+                    new Key(gameId, eraNumber), _ -> GameHistoryProjection.empty(gameId, eraNumber));
+        }
+
+        @Override
         public List<GameHistoryProjection> findByGameId(UUID gameId) {
             var result = new ArrayList<>(values.values().stream()
                     .filter(value -> value.gameId().equals(gameId))
