@@ -76,13 +76,18 @@ class ProjectionRestMapperTest {
     }
 
     @Test
-    void toResponse_includesTheTransmittedScoreVictoryThreshold() {
-        var result = new GetPlayerGameStateUseCase.Result(
-                GAME_ID, 2, Phase.ACTION_ROUND_2, null, List.of(), null, List.of(), 14, List.of(), List.of(), 20);
+    void toResponse_mapsVictoryThresholdAndOmitsTheRetiredTopLevelField() {
+        var victory = new io.github.temporalrift.read.projection.domain.model.VictoryRules(
+                GAME_ID,
+                io.github.temporalrift.read.projection.domain.model.VictoryRules.StandingsFormat.TOTAL,
+                null,
+                true,
+                20);
+        var result = resultWithStandings(List.of(), List.of(), victory);
 
         var response = toResponse(result);
 
-        assertThat(response.getWinScoreThreshold()).isEqualTo(20);
+        assertThat(response.getVictory().getWinScoreThreshold()).isEqualTo(20);
     }
 
     @ParameterizedTest
@@ -1410,7 +1415,6 @@ class ProjectionRestMapperTest {
                 null,
                 List.of(),
                 List.of(),
-                null,
                 null,
                 null,
                 victory);

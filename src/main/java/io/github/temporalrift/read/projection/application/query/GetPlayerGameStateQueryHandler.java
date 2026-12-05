@@ -143,7 +143,6 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                         ? eligibleResolutionCards(gameId, playerId, gameProjection.eraNumber(), mySubmissions)
                                 .orElse(null)
                         : null,
-                gameProjection.winScoreThreshold(),
                 inActionRound ? currentRoundAvailability(gameProjection, playerId) : null,
                 victory);
     }

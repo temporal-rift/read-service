@@ -43,6 +43,7 @@
     <include file="db/changelog/projection/028-add-game-chain-pending-link.xml"/>
     <include file="db/changelog/projection/029-add-win-conditions-to-terminal-winner.xml"/>
     <include file="db/changelog/projection/030-era-standings-and-victory-rules.xml"/>
+    <include file="db/changelog/projection/031-drop-win-score-threshold.xml"/>
 
     <!-- Simulation: execution context of an isolated simulation deployment -->
     <include file="db/changelog/simulation/001-create-simulation-execution.xml"/>

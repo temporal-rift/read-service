@@ -44,24 +44,17 @@ class InMemoryGameProjectionAdapter implements GameProjectionRepository {
         var gameId = gameProjection.gameId();
         var saved = projections
                 .find(gameId, PROJECTION)
-                .map(existing -> withFreshness(gameProjection, existing))
-                .orElseGet(() -> withFreshness(gameProjection, 0, gameProjection.winScoreThreshold()));
+                .map(existing -> withFreshness(gameProjection, existing.revision() + 1))
+                .orElseGet(() -> withFreshness(gameProjection, 0));
         projections.put(gameId, PROJECTION, saved);
     }
 
     private static GameProjection anchor(UUID gameId) {
         return new GameProjection(
-                gameId, 0, Phase.LOBBY, List.of(), null, null, null, null, 0, null, List.of(), List.of(), null);
+                gameId, 0, Phase.LOBBY, List.of(), null, null, null, null, 0, null, List.of(), List.of());
     }
 
-    // The threshold is set once by GameStarted: a later save without one keeps it.
-    private static GameProjection withFreshness(GameProjection incoming, GameProjection existing) {
-        var threshold =
-                incoming.winScoreThreshold() != null ? incoming.winScoreThreshold() : existing.winScoreThreshold();
-        return withFreshness(incoming, existing.revision() + 1, threshold);
-    }
-
-    private static GameProjection withFreshness(GameProjection incoming, long revision, Integer threshold) {
+    private static GameProjection withFreshness(GameProjection incoming, long revision) {
         return new GameProjection(
                 incoming.gameId(),
                 incoming.eraNumber(),
@@ -74,7 +67,6 @@ class InMemoryGameProjectionAdapter implements GameProjectionRepository {
                 revision,
                 Instant.now(),
                 incoming.affectedEventIds(),
-                incoming.cascadedEventIds(),
-                threshold);
+                incoming.cascadedEventIds());
     }
 }

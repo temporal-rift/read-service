@@ -124,10 +124,7 @@ class ProjectionEventApplier {
     // stomp that already-correct data back to defaults the instant GameStarted is finally applied,
     // silently undoing the out-of-order handling below rather than complementing it.
     void applyGameStarted(GameStartedPayload payload) {
-        var projection = lockGame(payload.gameId());
-        if (projection.winScoreThreshold() == null && payload.winScoreThreshold() >= 1) {
-            stores.gameProjections().save(projection.withWinScoreThreshold(payload.winScoreThreshold()));
-        }
+        lockGame(payload.gameId());
         victoryRules(payload).ifPresent(stores.victoryRules()::saveIfAbsent);
         // The roster lists the players in seat order.
         for (var seat = 0; seat < payload.players().size(); seat++) {

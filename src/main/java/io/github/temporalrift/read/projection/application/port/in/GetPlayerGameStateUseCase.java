@@ -71,7 +71,6 @@ public interface GetPlayerGameStateUseCase {
             List<UUID> affectedEventIds,
             List<UUID> cascadedEventIds,
             List<ResolutionCardOffer.Card> myEligibleResolutionCards,
-            Integer winScoreThreshold,
             List<SpecialAvailability> mySpecialAvailability,
             VictoryRules victory) {
 
@@ -118,7 +117,6 @@ public interface GetPlayerGameStateUseCase {
                 List<UUID> affectedEventIds,
                 List<UUID> cascadedEventIds,
                 List<ResolutionCardOffer.Card> myEligibleResolutionCards,
-                Integer winScoreThreshold,
                 List<SpecialAvailability> mySpecialAvailability) {
             this(
                     gameId,
@@ -156,7 +154,6 @@ public interface GetPlayerGameStateUseCase {
                     affectedEventIds,
                     cascadedEventIds,
                     myEligibleResolutionCards,
-                    winScoreThreshold,
                     mySpecialAvailability,
                     null);
         }
@@ -197,8 +194,7 @@ public interface GetPlayerGameStateUseCase {
                 SubmissionProgress paradoxResolutionProgress,
                 List<UUID> affectedEventIds,
                 List<UUID> cascadedEventIds,
-                List<ResolutionCardOffer.Card> myEligibleResolutionCards,
-                Integer winScoreThreshold) {
+                List<ResolutionCardOffer.Card> myEligibleResolutionCards) {
             this(
                     gameId,
                     eraNumber,
@@ -235,7 +231,6 @@ public interface GetPlayerGameStateUseCase {
                     affectedEventIds,
                     cascadedEventIds,
                     myEligibleResolutionCards,
-                    winScoreThreshold,
                     null);
         }
 
@@ -303,7 +298,6 @@ public interface GetPlayerGameStateUseCase {
                     null,
                     List.of(),
                     List.of(),
-                    null,
                     null);
         }
 
@@ -383,59 +377,7 @@ public interface GetPlayerGameStateUseCase {
                     null,
                     List.of(),
                     List.of(),
-                    null,
                     null);
-        }
-
-        public Result(
-                UUID gameId,
-                int eraNumber,
-                Phase phase,
-                String myFaction,
-                List<HandCard> myHand,
-                PendingHandSelection pendingHandSelection,
-                List<RevealedIntelEntry> myRevealedIntel,
-                int myScore,
-                List<GamePlayer> players,
-                List<GameActiveEvent> activeEvents,
-                Integer winScoreThreshold) {
-            this(
-                    gameId,
-                    eraNumber,
-                    phase,
-                    myFaction,
-                    myHand,
-                    pendingHandSelection,
-                    myRevealedIntel,
-                    myScore,
-                    players,
-                    activeEvents,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    false,
-                    null,
-                    false,
-                    List.of(),
-                    List.of(),
-                    List.of(),
-                    List.of(),
-                    List.of(),
-                    null,
-                    null,
-                    null,
-                    null,
-                    List.of(),
-                    List.of(),
-                    null,
-                    winScoreThreshold);
         }
     }
 }
