@@ -40,7 +40,11 @@ class ProjectionController implements ProjectionApi {
     public ResponseEntity<PlayerGameStateResponse> getGameState(UUID gameId) {
         var playerId = CurrentPlayer.id();
         var result = getPlayerGameStateUseCase.get(gameId, playerId);
-        if (result.winScoreThreshold() == null) {
+        // The roster is written only by GameStarted: an empty roster means the start fact has not been
+        // applied yet (e.g. EraStarted arrived first), so keep the game retryable instead of serving
+        // a partial state. Finished games always carry their roster, including games started before
+        // victory rules existed.
+        if (result.players().isEmpty()) {
             throw new GameProjectionNotReadyException();
         }
         return ResponseEntity.ok(ProjectionRestMapper.toResponse(result, maxEras));

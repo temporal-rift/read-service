@@ -16,6 +16,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import io.github.temporalrift.read.projection.application.port.in.GetGameHistoryUseCase;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
+import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.GameProjectionNotReadyException;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.shared.PlayerPrincipal;
@@ -36,11 +37,11 @@ class ProjectionControllerTest {
     }
 
     @Test
-    void getGameState_withUnavailableThresholdReturnsRetryableFailure() {
+    void getGameState_withNoRosterYetReturnsRetryableFailure() {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         authenticate(playerId);
-        given(getPlayerGameStateUseCase.get(gameId, playerId)).willReturn(result(gameId, null));
+        given(getPlayerGameStateUseCase.get(gameId, playerId)).willReturn(result(gameId, List.of()));
         var controller = new ProjectionController(getPlayerGameStateUseCase, getGameHistoryUseCase, 3);
 
         assertThatThrownBy(() -> controller.getGameState(gameId))
@@ -49,23 +50,24 @@ class ProjectionControllerTest {
     }
 
     @Test
-    void getGameState_withThresholdMapsTheParticipantView() {
+    void getGameState_withRosterMapsTheParticipantView() {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         authenticate(playerId);
-        given(getPlayerGameStateUseCase.get(gameId, playerId)).willReturn(result(gameId, 20));
+        given(getPlayerGameStateUseCase.get(gameId, playerId))
+                .willReturn(result(gameId, List.of(new GamePlayer(playerId, 8, true, null))));
         var controller = new ProjectionController(getPlayerGameStateUseCase, getGameHistoryUseCase, 3);
 
         var response = controller.getGameState(gameId);
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getWinScoreThreshold()).isEqualTo(20);
+        assertThat(response.getBody().getPlayers()).hasSize(1);
     }
 
-    private static GetPlayerGameStateUseCase.Result result(UUID gameId, Integer winScoreThreshold) {
+    private static GetPlayerGameStateUseCase.Result result(UUID gameId, List<GamePlayer> players) {
         return new GetPlayerGameStateUseCase.Result(
-                gameId, 1, Phase.LOBBY, null, List.of(), null, List.of(), 0, List.of(), List.of(), winScoreThreshold);
+                gameId, 1, Phase.LOBBY, null, List.of(), null, List.of(), 0, players, List.of());
     }
 
     private static void authenticate(UUID playerId) {

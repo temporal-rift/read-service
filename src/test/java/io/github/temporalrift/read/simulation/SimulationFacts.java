@@ -55,8 +55,8 @@ final class SimulationFacts {
                 Map.of(
                         "gameId",
                         gameId,
-                        "winScoreThreshold",
-                        20,
+                        "victory",
+                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",

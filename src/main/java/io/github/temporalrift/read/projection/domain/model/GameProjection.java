@@ -27,8 +27,7 @@ public record GameProjection(
         long revision,
         Instant lastUpdatedAt,
         List<UUID> affectedEventIds,
-        List<UUID> cascadedEventIds,
-        Integer winScoreThreshold) {
+        List<UUID> cascadedEventIds) {
 
     public GameProjection {
         pendingParadoxIds = List.copyOf(pendingParadoxIds);
@@ -37,11 +36,11 @@ public record GameProjection(
     }
 
     public GameProjection(UUID gameId, int eraNumber, Phase phase) {
-        this(gameId, eraNumber, phase, List.of(), null, null, null, null, 0, null, List.of(), List.of(), null);
+        this(gameId, eraNumber, phase, List.of(), null, null, null, null, 0, null, List.of(), List.of());
     }
 
     public GameProjection(UUID gameId, int eraNumber, Phase phase, List<UUID> pendingParadoxIds) {
-        this(gameId, eraNumber, phase, pendingParadoxIds, null, null, null, null, 0, null, List.of(), List.of(), null);
+        this(gameId, eraNumber, phase, pendingParadoxIds, null, null, null, null, 0, null, List.of(), List.of());
     }
 
     public GameProjection(
@@ -58,8 +57,7 @@ public record GameProjection(
                 0,
                 null,
                 List.of(),
-                List.of(),
-                null);
+                List.of());
     }
 
     public GameProjection(
@@ -85,56 +83,6 @@ public record GameProjection(
                 revision,
                 lastUpdatedAt,
                 List.of(),
-                List.of(),
-                null);
-    }
-
-    public GameProjection(
-            UUID gameId,
-            int eraNumber,
-            Phase phase,
-            List<UUID> pendingParadoxIds,
-            LastRoundSummary lastRoundSummary,
-            Integer currentRoundNumber,
-            Instant actionRoundExpiresAt,
-            Instant paradoxResolutionExpiresAt,
-            long revision,
-            Instant lastUpdatedAt,
-            List<UUID> affectedEventIds,
-            List<UUID> cascadedEventIds) {
-        this(
-                gameId,
-                eraNumber,
-                phase,
-                pendingParadoxIds,
-                lastRoundSummary,
-                currentRoundNumber,
-                actionRoundExpiresAt,
-                paradoxResolutionExpiresAt,
-                revision,
-                lastUpdatedAt,
-                affectedEventIds,
-                cascadedEventIds,
-                null);
-    }
-
-    public GameProjection withWinScoreThreshold(int threshold) {
-        if (threshold < 1) {
-            throw new IllegalArgumentException("winScoreThreshold must be positive");
-        }
-        return new GameProjection(
-                gameId,
-                eraNumber,
-                phase,
-                pendingParadoxIds,
-                lastRoundSummary,
-                currentRoundNumber,
-                actionRoundExpiresAt,
-                paradoxResolutionExpiresAt,
-                revision,
-                lastUpdatedAt,
-                affectedEventIds,
-                cascadedEventIds,
-                threshold);
+                List.of());
     }
 }

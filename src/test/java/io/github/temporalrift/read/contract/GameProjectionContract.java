@@ -30,14 +30,12 @@ public abstract class GameProjectionContract extends PortContract {
         var paradoxId = UUID.randomUUID();
         var expiresAt = Instant.parse("2026-08-15T00:00:00Z");
 
-        inTransaction(
-                () -> port().save(projection(gameId, 1, Phase.ACTION_ROUND_1, List.of(paradoxId), 20, expiresAt)));
+        inTransaction(() -> port().save(projection(gameId, 1, Phase.ACTION_ROUND_1, List.of(paradoxId), expiresAt)));
 
         var read = inTransaction(() -> port().findByGameId(gameId)).orElseThrow();
         assertThat(read.eraNumber()).isEqualTo(1);
         assertThat(read.phase()).isEqualTo(Phase.ACTION_ROUND_1);
         assertThat(read.pendingParadoxIds()).containsExactly(paradoxId);
-        assertThat(read.winScoreThreshold()).isEqualTo(20);
         assertThat(read.actionRoundExpiresAt()).isEqualTo(expiresAt);
         assertThat(read.revision()).isZero();
         assertThat(read.lastUpdatedAt()).isNotNull();
@@ -47,14 +45,14 @@ public abstract class GameProjectionContract extends PortContract {
     void pendingParadoxesKeepTheirOrderAcrossSavesAndRemovals() {
         var middle = UUID.randomUUID();
         // HIGH sorts after LOW in every uuid order, so a store that sorted the ids would read them back reordered.
-        inTransaction(() ->
-                port().save(projection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(HIGH, middle, LOW), 20, null)));
+        inTransaction(
+                () -> port().save(projection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(HIGH, middle, LOW), null)));
         assertThat(inTransaction(() -> port().findByGameId(gameId))
                         .orElseThrow()
                         .pendingParadoxIds())
                 .containsExactly(HIGH, middle, LOW);
 
-        inTransaction(() -> port().save(projection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(HIGH, LOW), 20, null)));
+        inTransaction(() -> port().save(projection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(HIGH, LOW), null)));
 
         assertThat(inTransaction(() -> port().findByGameId(gameId))
                         .orElseThrow()
@@ -93,16 +91,15 @@ public abstract class GameProjectionContract extends PortContract {
     }
 
     @Test
-    void everySaveAdvancesTheRevisionAndAMissingThresholdKeepsTheStoredOne() {
-        inTransaction(() -> port().save(projection(gameId, 1, Phase.ERA_START, List.of(), 20, null)));
+    void everySaveAdvancesTheRevision() {
+        inTransaction(() -> port().save(projection(gameId, 1, Phase.ERA_START, List.of(), null)));
 
-        inTransaction(() -> port().save(projection(gameId, 2, Phase.RESOLUTION, List.of(), null, null)));
+        inTransaction(() -> port().save(projection(gameId, 2, Phase.RESOLUTION, List.of(), null)));
 
         var read = inTransaction(() -> port().findByGameId(gameId)).orElseThrow();
         assertThat(read.revision()).isEqualTo(1);
         assertThat(read.eraNumber()).isEqualTo(2);
         assertThat(read.phase()).isEqualTo(Phase.RESOLUTION);
-        assertThat(read.winScoreThreshold()).isEqualTo(20);
     }
 
     @Test
@@ -118,12 +115,11 @@ public abstract class GameProjectionContract extends PortContract {
 
     @Test
     void lockingAKnownGameReadsItsProjectionUnchanged() {
-        inTransaction(() -> port().save(projection(gameId, 3, Phase.RESOLUTION, List.of(), 25, null)));
+        inTransaction(() -> port().save(projection(gameId, 3, Phase.RESOLUTION, List.of(), null)));
 
         var locked = inTransaction(() -> port().findByGameIdForUpdate(gameId)).orElseThrow();
 
         assertThat(locked.eraNumber()).isEqualTo(3);
-        assertThat(locked.winScoreThreshold()).isEqualTo(25);
     }
 
     @Test
@@ -168,21 +164,9 @@ public abstract class GameProjectionContract extends PortContract {
     }
 
     private static GameProjection projection(
-            UUID gameId, int era, Phase phase, List<UUID> paradoxes, Integer threshold, Instant expiresAt) {
+            UUID gameId, int era, Phase phase, List<UUID> paradoxes, Instant expiresAt) {
         return new GameProjection(
-                gameId,
-                era,
-                phase,
-                paradoxes,
-                null,
-                1,
-                expiresAt,
-                null,
-                0,
-                Instant.now(),
-                List.of(),
-                List.of(),
-                threshold);
+                gameId, era, phase, paradoxes, null, 1, expiresAt, null, 0, Instant.now(), List.of(), List.of());
     }
 
     private static void await(CountDownLatch latch) {
