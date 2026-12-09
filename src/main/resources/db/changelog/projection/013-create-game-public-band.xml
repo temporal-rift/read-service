@@ -1,41 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog
+    logicalFilePath="db/changelog/projection/015-create-game-public-band.xml"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
 
-  <!-- Each player's own accepted decisions, at most one per decision slot. -->
-  <changeSet id="018-create-player-submission" author="read-service">
-    <createTable tableName="player_submission">
+  <!-- Public band publications per game era; each timeline publication replaces the era's bands wholesale. -->
+  <changeSet id="015-create-game-public-band" author="read-service">
+    <createTable tableName="game_public_band">
       <column name="id" type="UUID">
         <constraints primaryKey="true" nullable="false"/>
       </column>
       <column name="game_id" type="UUID">
         <constraints nullable="false"/>
       </column>
-      <column name="player_id" type="UUID">
-        <constraints nullable="false"/>
-      </column>
       <column name="era_number" type="INT">
         <constraints nullable="false"/>
       </column>
-      <column name="round_number" type="INT">
+      <column name="event_id" type="UUID">
         <constraints nullable="false"/>
       </column>
-      <column name="submission_window" type="VARCHAR(32)">
+      <column name="observed_in_round" type="INT">
         <constraints nullable="false"/>
       </column>
-      <column name="choice" type="VARCHAR(16)"/>
-      <column name="card" type="JSONB"/>
-      <column name="special_action" type="VARCHAR(32)"/>
-      <column name="targets" type="JSONB"/>
+      <column name="outcomes" type="JSONB">
+        <constraints nullable="false"/>
+      </column>
     </createTable>
 
     <addUniqueConstraint
-        tableName="player_submission"
-        columnNames="game_id, player_id, era_number, submission_window, round_number"
-        constraintName="uq_player_submission_identity"/>
+        tableName="game_public_band"
+        columnNames="game_id, era_number, event_id"
+        constraintName="uq_game_public_band_identity"/>
   </changeSet>
 
 </databaseChangeLog>

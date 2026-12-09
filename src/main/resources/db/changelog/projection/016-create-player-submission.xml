@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog
+    logicalFilePath="db/changelog/projection/018-create-player-submission.xml"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
 
-  <changeSet id="027-create-special-action-availability" author="read-service">
-    <createTable tableName="special_action_availability">
+  <!-- Each player's own accepted decisions, at most one per decision slot. -->
+  <changeSet id="018-create-player-submission" author="read-service">
+    <createTable tableName="player_submission">
       <column name="id" type="UUID">
         <constraints primaryKey="true" nullable="false"/>
       </column>
@@ -22,14 +24,19 @@
       <column name="round_number" type="INT">
         <constraints nullable="false"/>
       </column>
-      <column name="specials" type="JSONB">
+      <column name="submission_window" type="VARCHAR(32)">
         <constraints nullable="false"/>
       </column>
+      <column name="choice" type="VARCHAR(16)"/>
+      <column name="card" type="JSONB"/>
+      <column name="special_action" type="VARCHAR(32)"/>
+      <column name="targets" type="JSONB"/>
     </createTable>
 
     <addUniqueConstraint
-        tableName="special_action_availability"
-        columnNames="game_id, player_id"
-        constraintName="uq_special_action_availability_identity"/>
+        tableName="player_submission"
+        columnNames="game_id, player_id, era_number, submission_window, round_number"
+        constraintName="uq_player_submission_identity"/>
   </changeSet>
+
 </databaseChangeLog>

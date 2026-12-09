@@ -1,40 +1,42 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog
+    logicalFilePath="db/changelog/projection/011-create-revealed-influence-intel.xml"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
 
-  <!-- Public declarations of record per game era, at most one per player. -->
-  <changeSet id="016-create-game-declaration" author="read-service">
-    <createTable tableName="game_declaration">
+  <changeSet id="011-create-revealed-influence-intel" author="read-service">
+    <createTable tableName="revealed_influence_intel">
       <column name="id" type="UUID">
         <constraints primaryKey="true" nullable="false"/>
       </column>
       <column name="game_id" type="UUID">
         <constraints nullable="false"/>
       </column>
-      <column name="era_number" type="INT">
-        <constraints nullable="false"/>
-      </column>
       <column name="player_id" type="UUID">
         <constraints nullable="false"/>
       </column>
-      <column name="mode" type="VARCHAR(16)">
+      <column name="era_number" type="INT">
         <constraints nullable="false"/>
       </column>
-      <column name="target_event_id" type="UUID">
+      <column name="event_id" type="UUID">
         <constraints nullable="false"/>
       </column>
-      <column name="target_outcome_id" type="UUID">
+      <column name="observed_in_round" type="INT">
+        <constraints nullable="false"/>
+      </column>
+      <column name="influencer_player_ids" type="JSONB">
+        <constraints nullable="false"/>
+      </column>
+      <column name="mimic_influencer_player_ids" type="JSONB">
         <constraints nullable="false"/>
       </column>
     </createTable>
 
     <addUniqueConstraint
-        tableName="game_declaration"
-        columnNames="game_id, era_number, player_id"
-        constraintName="uq_game_declaration_identity"/>
+        tableName="revealed_influence_intel"
+        columnNames="game_id, player_id, era_number, event_id"
+        constraintName="uq_revealed_influence_intel_identity"/>
   </changeSet>
-
 </databaseChangeLog>
