@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog
+    logicalFilePath="db/changelog/projection/019-create-game-terminal-result.xml"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
@@ -28,6 +29,7 @@
         <constraints nullable="false"/>
       </column>
       <column name="win_type" type="VARCHAR(32)"/>
+      <column name="win_conditions" type="VARCHAR(64)"/>
     </createTable>
 
     <addUniqueConstraint
@@ -51,7 +53,18 @@
       <column name="score" type="INT">
         <constraints nullable="false"/>
       </column>
+      <column name="match_points_numerator" type="INT"/>
+      <column name="match_points_denominator" type="INT"/>
     </createTable>
+
+    <sql>
+      ALTER TABLE game_terminal_final_score ADD CONSTRAINT ck_terminal_score_match_points CHECK (
+        (match_points_numerator IS NULL AND match_points_denominator IS NULL)
+        OR
+        (match_points_numerator IS NOT NULL AND match_points_numerator &gt;= 0
+          AND match_points_denominator IS NOT NULL AND match_points_denominator &gt;= 1)
+      )
+    </sql>
 
     <addUniqueConstraint
         tableName="game_terminal_final_score"

@@ -38,6 +38,7 @@
       <column name="version" type="BIGINT" defaultValueNumeric="0">
         <constraints nullable="false"/>
       </column>
+      <column name="standings" type="JSONB"/>
     </createTable>
 
     <addUniqueConstraint

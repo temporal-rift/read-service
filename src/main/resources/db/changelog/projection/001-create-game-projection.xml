@@ -36,6 +36,9 @@
       <column name="paradox_id" type="UUID">
         <constraints nullable="false"/>
       </column>
+      <column name="paradox_position" type="INT">
+        <constraints nullable="false"/>
+      </column>
     </createTable>
 
     <addForeignKeyConstraint

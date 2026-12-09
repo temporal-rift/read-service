@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    logicalFilePath="db/changelog/projection/030-era-standings-and-victory-rules.xml"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+  <!-- Each game's victory rules, written once from its start fact. -->
+  <changeSet id="030-create-game-victory-rules" author="read-service">
+    <createTable tableName="game_victory_rules">
+      <column name="game_id" type="UUID">
+        <constraints primaryKey="true" primaryKeyName="pk_game_victory_rules" nullable="false"/>
+      </column>
+      <column name="standings_format" type="VARCHAR(32)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="placement_awards" type="JSONB"/>
+      <column name="normal_victory" type="BOOLEAN">
+        <constraints nullable="false"/>
+      </column>
+      <column name="win_score_threshold" type="INT"/>
+    </createTable>
+  </changeSet>
+
+  <!-- A player's own Annihilate that a chain protection blocked, attached to their submission when read. -->
+  <changeSet id="030-create-blocked-annihilation" author="read-service">
+    <createTable tableName="game_blocked_annihilation">
+      <column name="id" type="UUID">
+        <constraints primaryKey="true" primaryKeyName="pk_game_blocked_annihilation" nullable="false"/>
+      </column>
+      <column name="game_id" type="UUID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="player_id" type="UUID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="era_number" type="INT">
+        <constraints nullable="false"/>
+      </column>
+      <column name="round_number" type="INT">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint
+        tableName="game_blocked_annihilation"
+        columnNames="game_id, player_id, era_number, round_number"
+        constraintName="uq_game_blocked_annihilation_identity"/>
+  </changeSet>
+
+</databaseChangeLog>
