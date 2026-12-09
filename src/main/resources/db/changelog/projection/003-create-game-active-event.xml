@@ -23,6 +23,9 @@
       <column name="carry_over_state" type="VARCHAR(16)">
         <constraints nullable="false"/>
       </column>
+      <column name="reveal_index" type="INT">
+        <constraints nullable="false"/>
+      </column>
     </createTable>
 
     <addUniqueConstraint

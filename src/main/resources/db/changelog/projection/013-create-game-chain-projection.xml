@@ -20,6 +20,8 @@
       <column name="length" type="INT">
         <constraints nullable="false"/>
       </column>
+      <column name="pending_event_id" type="UUID"/>
+      <column name="pending_outcome_id" type="UUID"/>
     </createTable>
   </changeSet>
 
