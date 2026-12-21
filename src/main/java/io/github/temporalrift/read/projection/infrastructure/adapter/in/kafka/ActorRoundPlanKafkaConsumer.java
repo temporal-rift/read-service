@@ -16,6 +16,7 @@ import io.github.temporalrift.asyncapi.actorroundplanevents.GeneratedChannelCont
 import io.github.temporalrift.asyncapi.actorroundplanevents.GeneratedChannelContract.RoundPlanCard;
 import io.github.temporalrift.asyncapi.actorroundplanevents.GeneratedChannelContract.RoundPlanDeclaration;
 import io.github.temporalrift.asyncapi.actorroundplanevents.GeneratedChannelContract.RoundPlanSpecial;
+import io.github.temporalrift.read.projection.domain.model.DeclarationOffer;
 import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.shared.infrastructure.adapter.in.kafka.InboundEventAdmission;
 import io.github.temporalrift.read.shared.infrastructure.adapter.in.kafka.MessageHeaders;
@@ -81,17 +82,20 @@ class ActorRoundPlanKafkaConsumer {
                 card.nullifyTargets() == null
                         ? null
                         : card.nullifyTargets().stream()
-                                .map(target ->
-                                        new RoundPlan.SlotTarget(target.playerId(), supportedName(target.slot())))
+                                .map(target -> new RoundPlan.SlotTarget(
+                                        target.playerId(),
+                                        RoundPlan.Slot.valueOf(target.slot().name())))
                                 .toList(),
-                card.disguiseCategory() == null ? null : supportedName(card.disguiseCategory()));
+                card.disguiseCategory() == null
+                        ? null
+                        : RoundPlan.CardCategory.valueOf(card.disguiseCategory().name()));
     }
 
     private static RoundPlan.Special special(RoundPlanSpecial special) {
         return special == null
                 ? null
                 : new RoundPlan.Special(
-                        supportedName(special.specialAction()),
+                        RoundPlan.SpecialAction.valueOf(special.specialAction().name()),
                         special.targetEventId(),
                         special.targetOutcomeId(),
                         special.targetPlayerId());
@@ -101,13 +105,8 @@ class ActorRoundPlanKafkaConsumer {
         return declaration == null
                 ? null
                 : new RoundPlan.Declaration(
-                        supportedName(declaration.mode()), declaration.targetEventId(), declaration.targetOutcomeId());
-    }
-
-    private static String supportedName(Enum<?> value) {
-        if ("UNKNOWN".equals(value.name())) {
-            throw new IllegalArgumentException("Unsupported round plan choice");
-        }
-        return value.name();
+                        DeclarationOffer.Mode.valueOf(declaration.mode().name()),
+                        declaration.targetEventId(),
+                        declaration.targetOutcomeId());
     }
 }

@@ -52,7 +52,7 @@ public abstract class RoundPlanContract extends PortContract {
 
     @Test
     void publicReadinessCanAdvanceIndependentlyOfActorReceipts() {
-        var first = new RoundReadiness(gameId).pin(RoundReadiness.Mode.TWO_SLOT).ready(1, 1, actor);
+        var first = new RoundReadiness(gameId).ready(1, 1, actor);
         var closed = first.close(1, 1);
         var plan = plan(gameId, actor, 1, 1);
         inTransaction(() -> port().saveReadiness(first));
@@ -99,9 +99,9 @@ public abstract class RoundPlanContract extends PortContract {
                         null,
                         null,
                         null,
-                        List.of(new RoundPlan.SlotTarget(other, "SPECIAL")),
+                        List.of(new RoundPlan.SlotTarget(other, RoundPlan.Slot.SPECIAL)),
                         null),
-                new RoundPlan.Special("REWEAVE", UUID.randomUUID(), UUID.randomUUID(), null),
+                new RoundPlan.Special(RoundPlan.SpecialAction.REWEAVE, UUID.randomUUID(), UUID.randomUUID(), null),
                 null);
     }
 }

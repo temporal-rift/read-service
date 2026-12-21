@@ -100,6 +100,7 @@ import io.github.temporalrift.read.projection.domain.model.RevealedHandCardIntel
 import io.github.temporalrift.read.projection.domain.model.RevealedInfluenceIntel;
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityIntel;
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityOutcome;
+import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
 import io.github.temporalrift.read.projection.domain.model.RoundActionSummary;
 import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
@@ -221,6 +222,7 @@ class ProjectionEventApplier {
             return;
         }
         stores.roundPlans().deleteActorPlansThroughEra(payload.gameId(), payload.eraNumber() - 1);
+        trimRoundFacts(payload.gameId(), payload.eraNumber() - 1);
         stores.gameProjections()
                 .save(new GameProjection(
                         payload.gameId(),
@@ -234,7 +236,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         List.of(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
     }
 
     void applyEventsDrawn(EventsDrawnPayload payload) {
@@ -257,7 +260,8 @@ class ProjectionEventApplier {
                             existing.revision(),
                             existing.lastUpdatedAt(),
                             List.of(),
-                            existing.cascadedEventIds()));
+                            existing.cascadedEventIds(),
+                            existing.actionMode()));
         }
         // The payload lists the era's events in reveal order, carry-overs included; each keeps its payload position.
         for (var revealIndex = 0; revealIndex < payload.events().size(); revealIndex++) {
@@ -396,7 +400,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         List.of(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
         stores.revealedProbabilityIntel().deleteByGameIdAndEraNumber(payload.gameId(), payload.eraNumber());
         stores.revealedInfluenceIntel().deleteByGameIdAndEraNumber(payload.gameId(), payload.eraNumber());
         stores.revealedHandCardIntel().deleteByGameIdAndEraNumber(payload.gameId(), payload.eraNumber());
@@ -414,6 +419,7 @@ class ProjectionEventApplier {
         stores.exposeFacts().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.playerSubmissions().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.roundPlans().deleteActorPlansThroughEra(gameId, eraNumber);
+        trimRoundFacts(gameId, eraNumber);
         stores.blockedAnnihilations().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationWindows().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationOffers().deleteByGameIdAndEraNumber(gameId, eraNumber);
@@ -461,7 +467,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         List.of(),
-                        cascadedEventIds));
+                        cascadedEventIds,
+                        existing.actionMode()));
         stores.revealedProbabilityIntel().deleteByGameId(payload.gameId());
         stores.revealedInfluenceIntel().deleteByGameId(payload.gameId());
         stores.revealedHandCardIntel().deleteByGameId(payload.gameId());
@@ -472,6 +479,7 @@ class ProjectionEventApplier {
         stores.exposeFacts().deleteByGameId(payload.gameId());
         stores.playerSubmissions().deleteByGameId(payload.gameId());
         stores.roundPlans().deleteActorPlans(payload.gameId());
+        stores.roundPlans().deleteReadiness(payload.gameId());
         stores.blockedAnnihilations().deleteByGameId(payload.gameId());
         stores.declarationWindows().deleteByGameId(payload.gameId());
         stores.declarationOffers().deleteByGameId(payload.gameId());
@@ -522,7 +530,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         List.of(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
     }
 
     // Keeps only the newest round per player, ordered by era then round: a late delivery of an earlier round
@@ -559,10 +568,11 @@ class ProjectionEventApplier {
         if (game.phase() == Phase.GAME_ENDED) {
             return;
         }
-        var state = roundReadiness(payload.gameId());
-        saveRoundReadiness(
-                state,
-                state.pin(RoundReadiness.Mode.valueOf(payload.actionMode().name())));
+        var pinned =
+                game.pinActionMode(RoundActionMode.valueOf(payload.actionMode().name()));
+        if (!game.equals(pinned)) {
+            stores.gameProjections().save(pinned);
+        }
     }
 
     void applyRoundReady(RoundParticipantReadyPayload payload) {
@@ -580,7 +590,7 @@ class ProjectionEventApplier {
             return;
         }
         var state = roundReadiness(payload.gameId());
-        if (state.mode() != RoundReadiness.Mode.SINGLE_SLOT) {
+        if (game.actionMode() != RoundActionMode.SINGLE_SLOT) {
             saveRoundReadiness(state, state.close(payload.eraNumber(), payload.roundNumber()));
         }
     }
@@ -602,12 +612,23 @@ class ProjectionEventApplier {
         }
     }
 
+    private void trimRoundFacts(UUID gameId, int eraNumber) {
+        stores.roundPlans().findReadiness(gameId).ifPresent(state -> {
+            var trimmed = state.forgetThroughEra(eraNumber);
+            if (trimmed.rounds().isEmpty()) {
+                stores.roundPlans().deleteReadiness(gameId);
+            } else if (!state.equals(trimmed)) {
+                stores.roundPlans().saveReadiness(trimmed);
+            }
+        });
+    }
+
     private RoundReadiness roundReadiness(UUID gameId) {
         return stores.roundPlans().findReadiness(gameId).orElseGet(() -> new RoundReadiness(gameId));
     }
 
     private void saveRoundReadiness(RoundReadiness before, RoundReadiness after) {
-        if (before != after) {
+        if (!before.equals(after)) {
             stores.roundPlans().saveReadiness(after);
             touchRevision(after.gameId());
         }
@@ -648,7 +669,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         List.of(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
     }
 
     void applyDeclarationWindowOpened(DeclarationWindowOpenedPayload payload) {
@@ -844,8 +866,7 @@ class ProjectionEventApplier {
 
     void applyRoundSummaryPublished(RoundSummaryPublishedPayload payload) {
         var existing = lockGame(payload.gameId());
-        if (isSupersededOrGameEnded(payload.eraNumber(), existing)
-                || isStaleRoundSummary(payload, existing.lastRoundSummary())) {
+        if (isSupersededOrGameEnded(payload.eraNumber(), existing)) {
             log.warn(
                     "RoundSummaryPublished for stale or ended era {} round {} in game {} — skipping",
                     payload.eraNumber(),
@@ -854,11 +875,15 @@ class ProjectionEventApplier {
             return;
         }
         var readiness = roundReadiness(payload.gameId());
-        if (readiness.mode() != RoundReadiness.Mode.SINGLE_SLOT) {
-            var closed = readiness.close(payload.eraNumber(), payload.roundNumber());
-            if (closed != readiness) {
-                stores.roundPlans().saveReadiness(closed);
-            }
+        var closed = existing.actionMode() == RoundActionMode.SINGLE_SLOT
+                ? readiness
+                : readiness.close(payload.eraNumber(), payload.roundNumber());
+        if (isStaleRoundSummary(payload, existing.lastRoundSummary())) {
+            saveRoundReadiness(readiness, closed);
+            return;
+        }
+        if (!closed.equals(readiness)) {
+            stores.roundPlans().saveReadiness(closed);
         }
         var summary = new LastRoundSummary(
                 payload.eraNumber(),
@@ -887,7 +912,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         existing.affectedEventIds(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
     }
 
     void applyScoresUpdated(ScoresUpdatedPayload payload) {
@@ -1465,7 +1491,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         payload.affectedEventIds() == null ? List.of() : payload.affectedEventIds(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
     }
 
     void applyParadoxResolved(ParadoxResolvedPayload payload) {
@@ -1507,7 +1534,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         stillPending.isEmpty() ? List.of() : existing.affectedEventIds(),
-                        cascadedPlus(existing.cascadedEventIds(), cascadedEventId)));
+                        cascadedPlus(existing.cascadedEventIds(), cascadedEventId),
+                        existing.actionMode()));
     }
 
     /** Appends the cascaded event unless none cascaded here or it is already recorded. */

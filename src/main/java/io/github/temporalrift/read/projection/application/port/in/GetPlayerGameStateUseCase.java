@@ -20,8 +20,8 @@ import io.github.temporalrift.read.projection.domain.model.PublicBand;
 import io.github.temporalrift.read.projection.domain.model.PublicDeclaration;
 import io.github.temporalrift.read.projection.domain.model.ResolutionCardOffer;
 import io.github.temporalrift.read.projection.domain.model.RevealedIntelEntry;
+import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
 import io.github.temporalrift.read.projection.domain.model.RoundPlan;
-import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
 import io.github.temporalrift.read.projection.domain.model.VictoryRules;
@@ -75,90 +75,9 @@ public interface GetPlayerGameStateUseCase {
             List<ResolutionCardOffer.Card> myEligibleResolutionCards,
             List<SpecialAvailability> mySpecialAvailability,
             VictoryRules victory,
-            RoundReadiness.Mode actionMode,
+            RoundActionMode actionMode,
             RoundPlan.View myRoundPlan,
             List<UUID> readyPlayerIds) {
-
-        public Result(
-                UUID gameId,
-                int eraNumber,
-                Phase phase,
-                String myFaction,
-                List<HandCard> myHand,
-                PendingHandSelection pendingHandSelection,
-                List<RevealedIntelEntry> myRevealedIntel,
-                int myScore,
-                List<GamePlayer> players,
-                List<GameActiveEvent> activeEvents,
-                LastRoundSummary lastRoundSummary,
-                Integer myJammedUntilRound,
-                GameChain chain,
-                long revision,
-                Instant lastUpdatedAt,
-                Integer roundNumber,
-                Instant handSelectionExpiresAt,
-                Instant actionRoundExpiresAt,
-                Instant declarationExpiresAt,
-                Instant paradoxResolutionExpiresAt,
-                boolean declarationOpen,
-                List<DeclarationOffer.Mode> myEligibleDeclarationModes,
-                boolean paradoxOpen,
-                List<DetectedParadox> openParadoxes,
-                List<PublicBand> publicBands,
-                List<PublicDeclaration> declarations,
-                List<ExposeFact> exposeFacts,
-                List<PlayerSubmission> mySubmissions,
-                TerminalResult terminalResult,
-                ForesightPreview myForesightPreview,
-                SubmissionProgress actionRoundProgress,
-                SubmissionProgress paradoxResolutionProgress,
-                List<UUID> affectedEventIds,
-                List<UUID> cascadedEventIds,
-                List<ResolutionCardOffer.Card> myEligibleResolutionCards,
-                List<SpecialAvailability> mySpecialAvailability,
-                VictoryRules victory) {
-            this(
-                    gameId,
-                    eraNumber,
-                    phase,
-                    myFaction,
-                    myHand,
-                    pendingHandSelection,
-                    myRevealedIntel,
-                    myScore,
-                    players,
-                    activeEvents,
-                    lastRoundSummary,
-                    myJammedUntilRound,
-                    chain,
-                    revision,
-                    lastUpdatedAt,
-                    roundNumber,
-                    handSelectionExpiresAt,
-                    actionRoundExpiresAt,
-                    declarationExpiresAt,
-                    paradoxResolutionExpiresAt,
-                    declarationOpen,
-                    myEligibleDeclarationModes,
-                    paradoxOpen,
-                    openParadoxes,
-                    publicBands,
-                    declarations,
-                    exposeFacts,
-                    mySubmissions,
-                    terminalResult,
-                    myForesightPreview,
-                    actionRoundProgress,
-                    paradoxResolutionProgress,
-                    affectedEventIds,
-                    cascadedEventIds,
-                    myEligibleResolutionCards,
-                    mySpecialAvailability,
-                    victory,
-                    null,
-                    null,
-                    null);
-        }
 
         public record SubmissionProgress(int submittedCount, int totalPlayers, List<UUID> pendingPlayerIds) {
             public SubmissionProgress {
@@ -241,6 +160,9 @@ public interface GetPlayerGameStateUseCase {
                     cascadedEventIds,
                     myEligibleResolutionCards,
                     mySpecialAvailability,
+                    null,
+                    null,
+                    null,
                     null);
         }
 

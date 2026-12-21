@@ -38,6 +38,7 @@ class JpaGameProjectionAdapter implements GameProjectionRepository {
             var entity = existing.get();
             entity.setEraNumber(gameProjection.eraNumber());
             entity.setPhase(gameProjection.phase());
+            entity.setActionMode(gameProjection.actionMode());
             entity.setPendingParadoxIds(gameProjection.pendingParadoxIds());
             entity.setAffectedEventIds(gameProjection.affectedEventIds());
             entity.setCascadedEventIds(gameProjection.cascadedEventIds());

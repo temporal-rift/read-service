@@ -18,6 +18,7 @@ import jakarta.persistence.Table;
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
 import io.github.temporalrift.read.projection.domain.model.Phase;
+import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
 
 @Entity
 @Table(name = "game_projection")
@@ -32,6 +33,9 @@ class GameProjectionEntity {
 
     @Column(name = "phase", nullable = false)
     private String phase;
+
+    @Column(name = "action_mode")
+    private String actionMode;
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "game_projection_pending_paradox", joinColumns = @JoinColumn(name = "game_projection_id"))
@@ -83,6 +87,7 @@ class GameProjectionEntity {
         entity.setGameId(domain.gameId());
         entity.setEraNumber(domain.eraNumber());
         entity.setPhase(domain.phase());
+        entity.setActionMode(domain.actionMode());
         entity.setPendingParadoxIds(domain.pendingParadoxIds());
         entity.setAffectedEventIds(domain.affectedEventIds());
         entity.setCascadedEventIds(domain.cascadedEventIds());
@@ -93,6 +98,10 @@ class GameProjectionEntity {
         entity.setRevision(domain.revision());
         entity.setLastUpdatedAt(domain.lastUpdatedAt());
         return entity;
+    }
+
+    void setActionMode(RoundActionMode mode) {
+        actionMode = mode == null ? null : mode.name();
     }
 
     GameProjection toDomain() {
@@ -115,7 +124,8 @@ class GameProjectionEntity {
                 revision,
                 lastUpdatedAt,
                 List.copyOf(affectedEventIds),
-                cascadedEventIds == null ? List.of() : List.copyOf(cascadedEventIds));
+                cascadedEventIds == null ? List.of() : List.copyOf(cascadedEventIds),
+                actionMode == null ? null : RoundActionMode.valueOf(actionMode));
     }
 
     UUID getGameId() {

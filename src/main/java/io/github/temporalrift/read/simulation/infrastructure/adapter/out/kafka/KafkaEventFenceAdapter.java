@@ -48,7 +48,10 @@ class KafkaEventFenceAdapter implements EventFence {
 
     private final JdbcClient jdbc;
     private final Supplier<Admin> adminFactory;
-    private final AtomicReference<Map<TopicPartition, Long>> fence = new AtomicReference<>();
+    private final AtomicReference<FenceSnapshot> fence = new AtomicReference<>();
+
+    private record FenceSnapshot(Map<TopicPartition, Long> offsets, boolean actorReceiptFenced) {}
+
     private Admin admin;
 
     @Autowired
@@ -63,20 +66,16 @@ class KafkaEventFenceAdapter implements EventFence {
 
     @Override
     public boolean isFenced(String topic, int partition, long offset) {
-        // A context opened by a reader without this source has no trustworthy opening offset for it.
-        if (ACTOR_ROUND_PLANS.equals(topic)
-                && !jdbc.sql("SELECT actor_receipt_fence_captured FROM simulation_execution WHERE id = 1")
-                        .query(Boolean.class)
-                        .optional()
-                        .orElse(false)) {
-            return true;
-        }
         var current = fence.get();
         if (current == null) {
             fence.compareAndSet(null, load());
             current = fence.get();
         }
-        var nextOffset = current.get(new TopicPartition(topic, partition));
+        // A context opened by a reader without this source has no trustworthy opening offset for it.
+        if (ACTOR_ROUND_PLANS.equals(topic) && !current.actorReceiptFenced()) {
+            return true;
+        }
+        var nextOffset = current.offsets().get(new TopicPartition(topic, partition));
         return nextOffset != null && offset < nextOffset;
     }
 
@@ -105,7 +104,7 @@ class KafkaEventFenceAdapter implements EventFence {
                                 .param("nextOffset", info.offset())
                                 .update());
             }
-            fence.set(load());
+            fence.set(null);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while recording the event fence", e);
@@ -127,7 +126,7 @@ class KafkaEventFenceAdapter implements EventFence {
         }
     }
 
-    private Map<TopicPartition, Long> load() {
+    private FenceSnapshot load() {
         var loaded = new HashMap<TopicPartition, Long>();
         jdbc.sql("SELECT topic, partition_number, next_offset FROM simulation_event_fence")
                 .query((rs, row) -> Map.entry(
@@ -135,7 +134,11 @@ class KafkaEventFenceAdapter implements EventFence {
                         rs.getLong("next_offset")))
                 .list()
                 .forEach(entry -> loaded.put(entry.getKey(), entry.getValue()));
-        return Map.copyOf(loaded);
+        var actorReceiptFenced = jdbc.sql("SELECT actor_receipt_fence_captured FROM simulation_execution WHERE id = 1")
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
+        return new FenceSnapshot(Map.copyOf(loaded), actorReceiptFenced);
     }
 
     // The broker connection is opened on first use and shared, so each open does not reconnect.

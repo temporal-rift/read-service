@@ -163,6 +163,8 @@ class PlayerGameStateIT {
         awaitPhase(gameId, "ACTION_ROUND_1");
         assertActorReceipt(gameId, actor, firstPlan, target);
         assertThat(stateBody(gameId, observer)).doesNotContain(target.toString(), firstPlan.toString());
+        publishFutureRoundFacts(gameId, other);
+        assertActorReceipt(gameId, actor, firstPlan, target);
 
         for (var player : List.of(actor, other)) {
             var eventId = UUID.randomUUID();
@@ -261,6 +263,35 @@ class PlayerGameStateIT {
         assertThat(nextView).doesNotContain(firstPlan.toString(), target.toString());
         assertThat(objectMapper.readTree(nextView).path("readyPlayerIds").isEmpty())
                 .isTrue();
+    }
+
+    private void publishFutureRoundFacts(UUID gameId, UUID playerId) {
+        var readyId = UUID.randomUUID();
+        publish(
+                GAME_EVENTS_TOPIC,
+                "RoundParticipantReady",
+                gameId,
+                Map.of("gameId", gameId, "eraNumber", 2, "roundNumber", 1, "playerId", playerId),
+                readyId);
+        awaitProcessed(readyId, "projection.game-events");
+        var closeId = UUID.randomUUID();
+        publish(
+                GAME_EVENTS_TOPIC,
+                "ActionRoundClosed",
+                gameId,
+                Map.of(
+                        "gameId",
+                        gameId,
+                        "eraNumber",
+                        2,
+                        "roundNumber",
+                        1,
+                        "closedReason",
+                        "ALL_SUBMITTED",
+                        "totalActions",
+                        2),
+                closeId);
+        awaitProcessed(closeId, "projection.game-events");
     }
 
     private void assertActorReceipt(UUID gameId, UUID actor, UUID firstPlan, UUID target) throws Exception {

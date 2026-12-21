@@ -1417,6 +1417,9 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 null,
-                victory);
+                victory,
+                null,
+                null,
+                null);
     }
 }

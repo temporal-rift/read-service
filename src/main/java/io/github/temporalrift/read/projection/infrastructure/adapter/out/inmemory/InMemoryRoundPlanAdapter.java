@@ -37,6 +37,11 @@ class InMemoryRoundPlanAdapter implements RoundPlanRepository {
     }
 
     @Override
+    public void deleteReadiness(UUID gameId) {
+        readiness.remove(gameId, READINESS_KEY);
+    }
+
+    @Override
     public List<RoundPlan> findActorPlans(UUID gameId, UUID playerId, int eraNumber) {
         return plans.list(gameId, plan -> plan.playerId().equals(playerId) && plan.eraNumber() == eraNumber);
     }

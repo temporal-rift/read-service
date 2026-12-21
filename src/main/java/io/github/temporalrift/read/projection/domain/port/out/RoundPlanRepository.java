@@ -12,6 +12,8 @@ public interface RoundPlanRepository {
 
     void saveReadiness(RoundReadiness readiness);
 
+    void deleteReadiness(UUID gameId);
+
     List<RoundPlan> findActorPlans(UUID gameId, UUID playerId, int eraNumber);
 
     /** Saves the first receipt for its coordinate while the caller holds the game projection write lock. */

@@ -847,7 +847,19 @@ class ProjectionEventApplierTest {
     void applyEraEnded_preservesCascadedEventsAcrossEras() {
         var cascaded = UUID.randomUUID();
         var existing = new GameProjection(
-                gameId, 1, Phase.RESOLUTION, List.of(), null, null, null, null, 0, null, List.of(), List.of(cascaded));
+                gameId,
+                1,
+                Phase.RESOLUTION,
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                0,
+                null,
+                List.of(),
+                List.of(cascaded),
+                null);
         given(gameProjections.findByGameIdForUpdate(gameId)).willReturn(Optional.of(existing));
 
         applier.applyEraEnded(new EraEndedPayload(gameId, 1, 0, 2));
@@ -1156,7 +1168,19 @@ class ProjectionEventApplierTest {
     void applyGameEnded_preservesCascadedEventsAsATerminalGameFact() {
         var cascaded = UUID.randomUUID();
         var existing = new GameProjection(
-                gameId, 3, Phase.RESOLUTION, List.of(), null, null, null, null, 0, null, List.of(), List.of(cascaded));
+                gameId,
+                3,
+                Phase.RESOLUTION,
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                0,
+                null,
+                List.of(),
+                List.of(cascaded),
+                null);
         given(gameProjections.findByGameIdForUpdate(gameId)).willReturn(Optional.of(existing));
 
         applier.applyGameEnded(new GameEndedPayload(gameId, "WIN_CONDITION_MET", List.of()));
@@ -2060,7 +2084,8 @@ class ProjectionEventApplierTest {
                         0,
                         null,
                         List.of(),
-                        List.of(cascaded)));
+                        List.of(cascaded),
+                        null));
     }
 
     @Test
@@ -2089,7 +2114,8 @@ class ProjectionEventApplierTest {
                         0,
                         null,
                         List.of(),
-                        List.of(cascaded)));
+                        List.of(cascaded),
+                        null));
     }
 
     @Test
@@ -2119,7 +2145,8 @@ class ProjectionEventApplierTest {
                         0,
                         null,
                         List.of(),
-                        List.of(cascaded)));
+                        List.of(cascaded),
+                        null));
     }
 
     @Test
@@ -2140,7 +2167,8 @@ class ProjectionEventApplierTest {
                         0,
                         null,
                         List.of(),
-                        List.of(firstCascaded))));
+                        List.of(firstCascaded),
+                        null)));
 
         applier.applyParadoxCascaded(
                 new ParadoxCascadedPayload(gameId, 1, paradoxId, null, secondCascaded, List.of(), null));
@@ -2159,7 +2187,8 @@ class ProjectionEventApplierTest {
                         0,
                         null,
                         List.of(),
-                        List.of(firstCascaded, secondCascaded)));
+                        List.of(firstCascaded, secondCascaded),
+                        null));
     }
 
     @Test
@@ -2179,7 +2208,8 @@ class ProjectionEventApplierTest {
                         0,
                         null,
                         List.of(),
-                        List.of(cascaded))));
+                        List.of(cascaded),
+                        null)));
 
         applier.applyParadoxCascaded(new ParadoxCascadedPayload(gameId, 1, paradoxId, null, cascaded, List.of(), null));
 
@@ -2197,7 +2227,8 @@ class ProjectionEventApplierTest {
                         0,
                         null,
                         List.of(),
-                        List.of(cascaded)));
+                        List.of(cascaded),
+                        null));
     }
 
     @Test
@@ -2217,7 +2248,8 @@ class ProjectionEventApplierTest {
                         0,
                         null,
                         List.of(),
-                        List.of(cascaded))));
+                        List.of(cascaded),
+                        null)));
 
         applier.applyParadoxResolved(new ParadoxResolvedPayload(gameId, 1, paradoxId, List.of(UUID.randomUUID())));
 
@@ -2235,7 +2267,8 @@ class ProjectionEventApplierTest {
                         0,
                         null,
                         List.of(),
-                        List.of(cascaded)));
+                        List.of(cascaded),
+                        null));
     }
 
     @Test
@@ -2280,7 +2313,8 @@ class ProjectionEventApplierTest {
                         0,
                         null,
                         List.of(),
-                        List.of(cascaded)));
+                        List.of(cascaded),
+                        null));
     }
 
     @Test

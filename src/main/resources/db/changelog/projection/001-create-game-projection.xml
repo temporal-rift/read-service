@@ -17,6 +17,7 @@
       <column name="phase" type="VARCHAR(20)">
         <constraints nullable="false"/>
       </column>
+      <column name="action_mode" type="VARCHAR(20)"/>
       <column name="last_round_summary_era_number" type="INT"/>
       <column name="last_round_summary_round_number" type="INT"/>
       <!-- Recoverable participant view: round coordinate, authoritative expiries and freshness marker. -->

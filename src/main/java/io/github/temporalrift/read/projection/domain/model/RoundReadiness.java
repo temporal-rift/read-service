@@ -2,55 +2,64 @@ package io.github.temporalrift.read.projection.domain.model;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
-/** Only audience-safe facts are stored here. The newest coordinate fences late public messages. */
-public record RoundReadiness(
-        UUID gameId, Mode mode, int eraNumber, int roundNumber, boolean closed, List<UUID> readyPlayerIds) {
-    public enum Mode {
-        SINGLE_SLOT,
-        TWO_SLOT
+/** Audience-safe readiness facts for each independent round coordinate. */
+public record RoundReadiness(UUID gameId, List<RoundState> rounds) {
+    public record RoundState(int eraNumber, int roundNumber, boolean closed, List<UUID> readyPlayerIds) {
+        public RoundState {
+            readyPlayerIds = List.copyOf(readyPlayerIds);
+        }
+
+        private boolean isFor(int era, int round) {
+            return eraNumber == era && roundNumber == round;
+        }
     }
 
     public RoundReadiness {
-        readyPlayerIds = List.copyOf(readyPlayerIds);
+        rounds = List.copyOf(rounds);
     }
 
     public RoundReadiness(UUID gameId) {
-        this(gameId, null, 0, 0, false, List.of());
-    }
-
-    public RoundReadiness pin(Mode selected) {
-        return mode == null
-                ? new RoundReadiness(gameId, selected, eraNumber, roundNumber, closed, readyPlayerIds)
-                : this;
+        this(gameId, List.of());
     }
 
     public RoundReadiness ready(int era, int round, UUID playerId) {
-        if (older(era, round) || (isFor(era, round) && (closed || readyPlayerIds.contains(playerId)))) {
+        var current = state(era, round).orElseGet(() -> new RoundState(era, round, false, List.of()));
+        if (current.closed() || current.readyPlayerIds().contains(playerId)) {
             return this;
         }
-        var ids = new ArrayList<>(isFor(era, round) ? readyPlayerIds : List.<UUID>of());
+        var ids = new ArrayList<>(current.readyPlayerIds());
         ids.add(playerId);
-        return new RoundReadiness(gameId, mode, era, round, false, ids);
+        return withRound(new RoundState(era, round, false, ids));
     }
 
     public RoundReadiness close(int era, int round) {
-        if (older(era, round) || (isFor(era, round) && closed)) {
-            return this;
-        }
-        return new RoundReadiness(gameId, mode, era, round, true, List.of());
+        return closedFor(era, round) ? this : withRound(new RoundState(era, round, true, List.of()));
     }
 
-    public boolean isFor(int era, int round) {
-        return eraNumber == era && roundNumber == round;
+    public boolean closedFor(int era, int round) {
+        return state(era, round).map(RoundState::closed).orElse(false);
     }
 
-    public boolean supersedes(int era, int round) {
-        return older(era, round) || (isFor(era, round) && closed);
+    public List<UUID> readyPlayerIdsFor(int era, int round) {
+        return state(era, round).map(RoundState::readyPlayerIds).orElse(List.of());
     }
 
-    private boolean older(int era, int round) {
-        return era < eraNumber || (era == eraNumber && round < roundNumber);
+    public RoundReadiness forgetThroughEra(int era) {
+        return new RoundReadiness(
+                gameId, rounds.stream().filter(round -> round.eraNumber() > era).toList());
+    }
+
+    private Optional<RoundState> state(int era, int round) {
+        return rounds.stream().filter(value -> value.isFor(era, round)).findFirst();
+    }
+
+    private RoundReadiness withRound(RoundState state) {
+        var updated = new ArrayList<>(rounds);
+        updated.removeIf(round -> round.isFor(state.eraNumber(), state.roundNumber()));
+        updated.add(state);
+        return new RoundReadiness(gameId, updated);
     }
 }

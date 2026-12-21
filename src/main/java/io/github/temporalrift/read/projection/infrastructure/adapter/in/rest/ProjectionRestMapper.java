@@ -194,7 +194,8 @@ final class ProjectionRestMapper {
         response.setCard(view.card() == null ? null : toRoundPlanCard(view.card()));
         var special = view.special();
         if (special != null) {
-            response.setSpecial(new ActorRoundPlanSpecial(SpecialAction.valueOf(special.specialAction()))
+            response.setSpecial(new ActorRoundPlanSpecial(
+                            SpecialAction.valueOf(special.specialAction().name()))
                     .targetEventId(special.targetEventId())
                     .targetOutcomeId(special.targetOutcomeId())
                     .targetPlayerId(special.targetPlayerId()));
@@ -202,7 +203,8 @@ final class ProjectionRestMapper {
         var declaration = view.declaration();
         if (declaration != null) {
             response.setDeclaration(new ActorRoundPlanDeclaration(
-                    ActorRoundPlanDeclaration.ModeEnum.valueOf(declaration.mode()),
+                    ActorRoundPlanDeclaration.ModeEnum.valueOf(
+                            declaration.mode().name()),
                     declaration.targetEventId(),
                     declaration.targetOutcomeId()));
         }
@@ -221,10 +223,14 @@ final class ProjectionRestMapper {
                         ? null
                         : card.nullifyTargets().stream()
                                 .map(target -> new RoundSlotTarget(
-                                        target.playerId(), RoundSlotTarget.SlotEnum.valueOf(target.slot())))
+                                        target.playerId(),
+                                        RoundSlotTarget.SlotEnum.valueOf(
+                                                target.slot().name())))
                                 .toList());
         response.setDisguiseCategory(
-                card.disguiseCategory() == null ? null : CardCategory.valueOf(card.disguiseCategory()));
+                card.disguiseCategory() == null
+                        ? null
+                        : CardCategory.valueOf(card.disguiseCategory().name()));
         return response;
     }
 

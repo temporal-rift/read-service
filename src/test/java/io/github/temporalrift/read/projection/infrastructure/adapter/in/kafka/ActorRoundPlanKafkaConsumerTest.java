@@ -20,6 +20,7 @@ import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
 import tools.jackson.databind.ObjectMapper;
 
+import io.github.temporalrift.read.projection.domain.model.DeclarationOffer;
 import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.shared.infrastructure.adapter.in.kafka.InboundEventAdmission;
 
@@ -54,8 +55,10 @@ class ActorRoundPlanKafkaConsumerTest {
         assertThat(plan.gameId()).isEqualTo(gameId);
         assertThat(plan.playerId()).isEqualTo(playerId);
         assertThat(plan.planId()).isEqualTo(planId);
-        assertThat(plan.card().nullifyTargets()).containsExactly(new RoundPlan.SlotTarget(opponent, "SPECIAL"));
-        assertThat(plan.declaration()).isEqualTo(new RoundPlan.Declaration("RALLY", targetEvent, targetOutcome));
+        assertThat(plan.card().nullifyTargets())
+                .containsExactly(new RoundPlan.SlotTarget(opponent, RoundPlan.Slot.SPECIAL));
+        assertThat(plan.declaration())
+                .isEqualTo(new RoundPlan.Declaration(DeclarationOffer.Mode.RALLY, targetEvent, targetOutcome));
     }
 
     @Test

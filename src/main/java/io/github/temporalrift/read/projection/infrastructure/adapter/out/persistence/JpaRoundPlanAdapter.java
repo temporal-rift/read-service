@@ -36,6 +36,11 @@ class JpaRoundPlanAdapter implements RoundPlanRepository {
     }
 
     @Override
+    public void deleteReadiness(UUID gameId) {
+        readiness.deleteById(gameId);
+    }
+
+    @Override
     public List<RoundPlan> findActorPlans(UUID gameId, UUID playerId, int eraNumber) {
         return plans.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, eraNumber).stream()
                 .map(entity -> entity.toDomain(mapper))

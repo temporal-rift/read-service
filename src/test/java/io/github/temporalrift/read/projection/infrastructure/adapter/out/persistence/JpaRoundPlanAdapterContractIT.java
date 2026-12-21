@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.temporalrift.read.ReadServiceIntegrationTest;
 import io.github.temporalrift.read.contract.RoundPlanContract;
+import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
 import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
@@ -51,7 +52,7 @@ class JpaRoundPlanAdapterContractIT extends RoundPlanContract {
     void olderProjectionCanDeleteGameRootWithoutLeavingNewTableRows() {
         var actor = UUID.randomUUID();
         inTransaction(() -> {
-            port.saveReadiness(new RoundReadiness(gameId).pin(RoundReadiness.Mode.TWO_SLOT));
+            port.saveReadiness(new RoundReadiness(gameId));
             port.savePlanIfAbsent(new RoundPlan(gameId, actor, 1, 1, UUID.randomUUID(), null, null, null));
         });
         jdbc.update("DELETE FROM game_projection WHERE game_id = ?", gameId);
@@ -72,5 +73,36 @@ class JpaRoundPlanAdapterContractIT extends RoundPlanContract {
         assertThat(inTransaction(() -> port.findActorPlans(gameId, actor, 2))).containsExactly(next);
         jdbc.update("UPDATE game_projection SET phase = 'GAME_ENDED' WHERE game_id = ?", gameId);
         assertThat(inTransaction(() -> port.findActorPlans(gameId, actor, 2))).isEmpty();
+    }
+
+    @Test
+    void terminalGameDeletesReadinessButPreservesPinnedMode() {
+        var actor = UUID.randomUUID();
+        var state = new RoundReadiness(gameId).ready(1, 1, actor);
+        inTransaction(() -> {
+            gameProjections.save(gameProjections
+                    .findByGameIdForUpdate(gameId)
+                    .orElseThrow()
+                    .pinActionMode(RoundActionMode.TWO_SLOT));
+            port.saveReadiness(state);
+        });
+        jdbc.update("UPDATE game_projection SET era_number = 1, phase = 'GAME_ENDED' WHERE game_id = ?", gameId);
+        assertThat(inTransaction(() -> port.findReadiness(gameId))).isEmpty();
+        assertThat(inTransaction(() -> gameProjections.findByGameId(gameId))
+                        .orElseThrow()
+                        .actionMode())
+                .isEqualTo(RoundActionMode.TWO_SLOT);
+    }
+
+    @Test
+    void previousReadinessRepresentationKeepsItsCoordinateAfterReload() {
+        var actor = UUID.randomUUID();
+        var stored = """
+                {"gameId":"%s","mode":"TWO_SLOT","eraNumber":1,"roundNumber":2,
+                 "closed":false,"readyPlayerIds":["%s"]}
+                """.formatted(gameId, actor);
+        jdbc.update("INSERT INTO game_round_readiness (game_id, state) VALUES (?, CAST(? AS jsonb))", gameId, stored);
+        assertThat(inTransaction(() -> port.findReadiness(gameId)))
+                .contains(new RoundReadiness(gameId).ready(1, 2, actor));
     }
 }

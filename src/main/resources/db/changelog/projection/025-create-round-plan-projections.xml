@@ -29,6 +29,9 @@
         WHERE game_id = NEW.game_id
           AND (NEW.phase = 'GAME_ENDED' OR era_number < NEW.era_number
                OR (NEW.phase = 'ERA_END' AND era_number = NEW.era_number));
+        IF NEW.phase = 'GAME_ENDED' THEN
+          DELETE FROM game_round_readiness WHERE game_id = NEW.game_id;
+        END IF;
         RETURN NEW;
       END;
       $$;

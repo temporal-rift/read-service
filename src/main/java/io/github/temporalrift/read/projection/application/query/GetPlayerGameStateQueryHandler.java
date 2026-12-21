@@ -28,6 +28,7 @@ import io.github.temporalrift.read.projection.domain.model.PlayerNotInGameExcept
 import io.github.temporalrift.read.projection.domain.model.PlayerSubmission;
 import io.github.temporalrift.read.projection.domain.model.ResolutionCardOffer;
 import io.github.temporalrift.read.projection.domain.model.RevealedIntelEntry;
+import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
 import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
@@ -158,33 +159,33 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
     }
 
     private record ActionRoundView(
-            RoundReadiness.Mode mode,
+            RoundActionMode mode,
             boolean open,
             List<SpecialAvailability> availability,
             RoundPlan.View plan,
             List<UUID> readyIds) {
         boolean legacyOpen() {
-            return open && mode != RoundReadiness.Mode.TWO_SLOT;
+            return open && mode != RoundActionMode.TWO_SLOT;
         }
     }
 
     private ActionRoundView actionRoundView(GameProjection game, PlayerGameState player, Integer jammedUntilRound) {
-        var readiness =
-                stores.roundPlans().findReadiness(game.gameId()).orElseGet(() -> new RoundReadiness(game.gameId()));
-        var mode = readiness.mode();
+        var mode = game.actionMode();
         if (!isActionRound(game.phase())) {
             return new ActionRoundView(mode, false, null, null, null);
         }
-        if (mode != RoundReadiness.Mode.TWO_SLOT) {
+        if (mode != RoundActionMode.TWO_SLOT) {
             return new ActionRoundView(mode, true, currentRoundAvailability(game, player.playerId()), null, null);
         }
+        var readiness =
+                stores.roundPlans().findReadiness(game.gameId()).orElseGet(() -> new RoundReadiness(game.gameId()));
         var roundNumber = game.currentRoundNumber();
         if (roundNumber == null
-                || readiness.supersedes(game.eraNumber(), roundNumber)
+                || readiness.closedFor(game.eraNumber(), roundNumber)
                 || summaryCloses(game, roundNumber)) {
             return new ActionRoundView(mode, false, null, null, null);
         }
-        var readyIds = readiness.isFor(game.eraNumber(), roundNumber) ? readiness.readyPlayerIds() : List.<UUID>of();
+        var readyIds = readiness.readyPlayerIdsFor(game.eraNumber(), roundNumber);
         var availability = currentRoundAvailability(game, player.playerId());
         var plan = roundPlan(game, player, availability, readyIds, jammedUntilRound);
         return new ActionRoundView(mode, true, availability, plan, readyIds);
@@ -192,9 +193,7 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
 
     private static boolean summaryCloses(GameProjection game, int roundNumber) {
         var summary = game.lastRoundSummary();
-        return summary != null
-                && (summary.eraNumber() > game.eraNumber()
-                        || summary.eraNumber() == game.eraNumber() && summary.roundNumber() >= roundNumber);
+        return summary != null && summary.eraNumber() == game.eraNumber() && summary.roundNumber() >= roundNumber;
     }
 
     private RoundPlan.View roundPlan(
@@ -216,8 +215,10 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
         var declaration = Objects.equals(game.currentRoundNumber(), 1)
                 ? stores.publicDeclarations().findByGameIdAndEraNumber(game.gameId(), game.eraNumber()).stream()
                         .filter(value -> value.playerId().equals(playerId))
-                        .map(value ->
-                                new RoundPlan.Declaration(value.mode(), value.targetEventId(), value.targetOutcomeId()))
+                        .map(value -> new RoundPlan.Declaration(
+                                DeclarationOffer.Mode.valueOf(value.mode()),
+                                value.targetEventId(),
+                                value.targetOutcomeId()))
                         .findFirst()
                         .orElse(null)
                 : null;

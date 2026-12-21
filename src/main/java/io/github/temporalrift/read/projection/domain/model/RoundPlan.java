@@ -31,7 +31,7 @@ public record RoundPlan(
             UUID targetPlayerId,
             List<UUID> targetEventIds,
             List<SlotTarget> nullifyTargets,
-            String disguiseCategory) {
+            CardCategory disguiseCategory) {
         public Card {
             Objects.requireNonNull(cardInstanceId, "cardInstanceId is required");
             targetEventIds = targetEventIds == null ? null : List.copyOf(targetEventIds);
@@ -39,11 +39,56 @@ public record RoundPlan(
         }
     }
 
-    public record SlotTarget(UUID playerId, String slot) {}
+    public enum Slot {
+        CARD,
+        SPECIAL
+    }
 
-    public record Special(String specialAction, UUID targetEventId, UUID targetOutcomeId, UUID targetPlayerId) {}
+    public enum CardCategory {
+        PROBABILITY_SHIFTER,
+        INFORMATION,
+        DISRUPTION,
+        PARADOX
+    }
 
-    public record Declaration(String mode, UUID targetEventId, UUID targetOutcomeId) {}
+    public enum SpecialAction {
+        ANNIHILATE,
+        CORRUPT,
+        CASCADE,
+        FORESIGHT,
+        SEAL,
+        FULFILLMENT,
+        REWRITE,
+        MIMIC,
+        OBSCURE,
+        THREAD,
+        TAPESTRY,
+        REWEAVE,
+        RALLY,
+        EXPOSE,
+        MOMENTUM
+    }
+
+    public record SlotTarget(UUID playerId, Slot slot) {
+        public SlotTarget {
+            Objects.requireNonNull(playerId, "playerId is required");
+            Objects.requireNonNull(slot, "slot is required");
+        }
+    }
+
+    public record Special(SpecialAction specialAction, UUID targetEventId, UUID targetOutcomeId, UUID targetPlayerId) {
+        public Special {
+            Objects.requireNonNull(specialAction, "specialAction is required");
+        }
+    }
+
+    public record Declaration(DeclarationOffer.Mode mode, UUID targetEventId, UUID targetOutcomeId) {
+        public Declaration {
+            Objects.requireNonNull(mode, "mode is required");
+            Objects.requireNonNull(targetEventId, "targetEventId is required");
+            Objects.requireNonNull(targetOutcomeId, "targetOutcomeId is required");
+        }
+    }
 
     public record View(
             boolean cardAvailable,
