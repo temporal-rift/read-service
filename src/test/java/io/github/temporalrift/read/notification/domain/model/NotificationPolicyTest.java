@@ -15,6 +15,17 @@ class NotificationPolicyTest {
     private final NotificationPolicy policy = new NotificationPolicy();
 
     @Test
+    void malformedRoundFactsDoNotExposeNonObjectPayloads() {
+        var payload = objectMapper.readTree("""
+                [{"card":{"targetPlayerId":"private"}}]
+                """);
+        assertThat(policy.publicPayloadFor("RoundParticipantReady", payload).isNull())
+                .isTrue();
+        assertThat(policy.publicPayloadFor("RoundActionModeSelected", payload).isNull())
+                .isTrue();
+    }
+
+    @Test
     void roundReadinessContainsOnlyThePublicCoordinateAndActor() {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();

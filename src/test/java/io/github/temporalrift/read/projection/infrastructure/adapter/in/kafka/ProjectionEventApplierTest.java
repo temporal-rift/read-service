@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -520,6 +521,9 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of())));
 
         applier.applyPlayerJammed(new PlayerJammedPayload(gameId, 2, playerId, 3));
+        var ordered = inOrder(gameProjections, playerGameStates);
+        ordered.verify(gameProjections).findByGameIdForUpdate(gameId);
+        ordered.verify(playerGameStates).findByGameIdAndPlayerId(gameId, playerId);
 
         var captor = ArgumentCaptor.forClass(PlayerGameState.class);
         then(playerGameStates).should().save(captor.capture());

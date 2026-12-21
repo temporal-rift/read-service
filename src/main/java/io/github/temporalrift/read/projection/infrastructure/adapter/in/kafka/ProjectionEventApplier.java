@@ -175,6 +175,7 @@ class ProjectionEventApplier {
     // delivery order is not a safe assumption. Find-or-create rather than skip-on-missing, matching
     // game-service's own ActionStateProjectionEventListener.onHandDealt precedent for the same race.
     void applyFactionAssigned(FactionAssignedPayload payload) {
+        lockGame(payload.gameId());
         var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
         stores.playerGameStates()
                 .save(new PlayerGameState(
@@ -192,6 +193,7 @@ class ProjectionEventApplier {
     // Eras never move backward within a game, so a payload older than the last-recorded jam era can only be a
     // delayed resubmission of a stale event; applying it would wrongly revert an already-superseded jam.
     void applyPlayerJammed(PlayerJammedPayload payload) {
+        lockGame(payload.gameId());
         var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
         if (existing.jammedEraNumber() != null && payload.eraNumber() < existing.jammedEraNumber()) {
             log.warn("PlayerJammed for past era {} in game {} — skipping", payload.eraNumber(), payload.gameId());
@@ -218,6 +220,7 @@ class ProjectionEventApplier {
                     payload.gameId());
             return;
         }
+        stores.roundPlans().deleteActorPlansThroughEra(payload.gameId(), payload.eraNumber() - 1);
         stores.gameProjections()
                 .save(new GameProjection(
                         payload.gameId(),
@@ -280,6 +283,7 @@ class ProjectionEventApplier {
 
     // HandDealt holds the unresolved pool. The last final hand remains playable until HandSelected arrives.
     void applyHandDealt(HandDealtPayload payload) {
+        lockGame(payload.gameId());
         var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
         var pendingCards = payload.cards().stream()
                 .map(card -> new PendingHandCard(
@@ -409,7 +413,7 @@ class ProjectionEventApplier {
         stores.publicDeclarations().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.exposeFacts().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.playerSubmissions().deleteByGameIdAndEraNumber(gameId, eraNumber);
-        stores.roundPlans().deleteActorPlans(gameId, eraNumber);
+        stores.roundPlans().deleteActorPlansThroughEra(gameId, eraNumber);
         stores.blockedAnnihilations().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationWindows().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationOffers().deleteByGameIdAndEraNumber(gameId, eraNumber);

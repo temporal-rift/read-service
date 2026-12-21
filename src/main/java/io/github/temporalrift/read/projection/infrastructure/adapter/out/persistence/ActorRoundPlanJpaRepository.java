@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 interface ActorRoundPlanJpaRepository extends JpaRepository<ActorRoundPlanEntity, UUID> {
     List<ActorRoundPlanEntity> findByGameIdAndPlayerIdAndEraNumber(UUID gameId, UUID playerId, int eraNumber);
 
-    void deleteByGameIdAndEraNumber(UUID gameId, int eraNumber);
+    void deleteByGameIdAndEraNumberLessThanEqual(UUID gameId, int eraNumber);
 
     void deleteByGameId(UUID gameId);
 

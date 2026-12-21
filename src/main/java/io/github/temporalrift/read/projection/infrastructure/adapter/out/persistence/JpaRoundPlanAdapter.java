@@ -55,8 +55,8 @@ class JpaRoundPlanAdapter implements RoundPlanRepository {
     }
 
     @Override
-    public void deleteActorPlans(UUID gameId, int eraNumber) {
-        plans.deleteByGameIdAndEraNumber(gameId, eraNumber);
+    public void deleteActorPlansThroughEra(UUID gameId, int eraNumber) {
+        plans.deleteByGameIdAndEraNumberLessThanEqual(gameId, eraNumber);
     }
 
     @Override

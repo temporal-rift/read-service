@@ -17,7 +17,7 @@ import io.github.temporalrift.read.shared.inmemory.Table;
 @Repository
 @Profile("in-memory")
 class InMemoryRoundPlanAdapter implements RoundPlanRepository {
-    private static final RowKey READINESS = RowKey.of("readiness");
+    private static final RowKey READINESS_KEY = RowKey.of("readiness");
     private final Table<UUID, RoundReadiness> readiness;
     private final Table<UUID, RoundPlan> plans;
 
@@ -28,12 +28,12 @@ class InMemoryRoundPlanAdapter implements RoundPlanRepository {
 
     @Override
     public Optional<RoundReadiness> findReadiness(UUID gameId) {
-        return readiness.find(gameId, READINESS);
+        return readiness.find(gameId, READINESS_KEY);
     }
 
     @Override
     public void saveReadiness(RoundReadiness state) {
-        readiness.put(state.gameId(), READINESS, state);
+        readiness.put(state.gameId(), READINESS_KEY, state);
     }
 
     @Override
@@ -47,8 +47,8 @@ class InMemoryRoundPlanAdapter implements RoundPlanRepository {
     }
 
     @Override
-    public void deleteActorPlans(UUID gameId, int eraNumber) {
-        plans.removeIf(gameId, plan -> plan.eraNumber() == eraNumber);
+    public void deleteActorPlansThroughEra(UUID gameId, int eraNumber) {
+        plans.removeIf(gameId, plan -> plan.eraNumber() <= eraNumber);
     }
 
     @Override

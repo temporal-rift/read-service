@@ -179,13 +179,22 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
             return new ActionRoundView(mode, true, currentRoundAvailability(game, player.playerId()), null, null);
         }
         var roundNumber = game.currentRoundNumber();
-        if (roundNumber == null || readiness.supersedes(game.eraNumber(), roundNumber)) {
+        if (roundNumber == null
+                || readiness.supersedes(game.eraNumber(), roundNumber)
+                || summaryCloses(game, roundNumber)) {
             return new ActionRoundView(mode, false, null, null, null);
         }
         var readyIds = readiness.isFor(game.eraNumber(), roundNumber) ? readiness.readyPlayerIds() : List.<UUID>of();
         var availability = currentRoundAvailability(game, player.playerId());
         var plan = roundPlan(game, player, availability, readyIds, jammedUntilRound);
         return new ActionRoundView(mode, true, availability, plan, readyIds);
+    }
+
+    private static boolean summaryCloses(GameProjection game, int roundNumber) {
+        var summary = game.lastRoundSummary();
+        return summary != null
+                && (summary.eraNumber() > game.eraNumber()
+                        || summary.eraNumber() == game.eraNumber() && summary.roundNumber() >= roundNumber);
     }
 
     private RoundPlan.View roundPlan(

@@ -61,9 +61,9 @@ class ExecutionRepositoryAdapter implements ExecutionRepository {
         int inserted = jdbc.sql("""
                         INSERT INTO simulation_execution
                             (id, case_key, seed, entropy_version, manifest_digest, rules_digest,
-                             configured_logical_time, logical_time, revision)
+                             configured_logical_time, logical_time, revision, actor_receipt_fence_captured)
                         VALUES (1, :caseKey, :seed, :entropyVersion, :manifestDigest, :rulesDigest,
-                                :configuredLogicalTime, :logicalTime, :revision)
+                                :configuredLogicalTime, :logicalTime, :revision, true)
                         ON CONFLICT (id) DO NOTHING
                         """)
                 .param(CASE_KEY, context.caseKey())

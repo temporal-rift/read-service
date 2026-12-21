@@ -16,7 +16,7 @@ public interface RoundPlanRepository {
 
     boolean savePlanIfAbsent(RoundPlan plan);
 
-    void deleteActorPlans(UUID gameId, int eraNumber);
+    void deleteActorPlansThroughEra(UUID gameId, int eraNumber);
 
     void deleteActorPlans(UUID gameId);
 }

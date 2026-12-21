@@ -36,7 +36,8 @@ import io.github.temporalrift.read.simulation.domain.port.out.EventFence;
 @ConditionalOnProperty(name = "game.simulation.enabled", havingValue = "true")
 class KafkaEventFenceAdapter implements EventFence {
 
-    private static final List<String> TOPICS = List.of("game.events", "timeline.events", "game.actor-round-plans");
+    private static final String ACTOR_ROUND_PLANS = "game.actor-round-plans";
+    private static final List<String> TOPICS = List.of("game.events", "timeline.events", ACTOR_ROUND_PLANS);
     private static final Duration BROKER_TIMEOUT = Duration.ofSeconds(10);
     private static final String UPSERT_FENCE = """
             INSERT INTO simulation_event_fence (topic, partition_number, next_offset)
@@ -62,6 +63,14 @@ class KafkaEventFenceAdapter implements EventFence {
 
     @Override
     public boolean isFenced(String topic, int partition, long offset) {
+        // A context opened by a reader without this source has no trustworthy opening offset for it.
+        if (ACTOR_ROUND_PLANS.equals(topic)
+                && !jdbc.sql("SELECT actor_receipt_fence_captured FROM simulation_execution WHERE id = 1")
+                        .query(Boolean.class)
+                        .optional()
+                        .orElse(false)) {
+            return true;
+        }
         var current = fence.get();
         if (current == null) {
             fence.compareAndSet(null, load());

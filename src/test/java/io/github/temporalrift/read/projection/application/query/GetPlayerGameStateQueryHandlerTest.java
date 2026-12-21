@@ -203,6 +203,23 @@ class GetPlayerGameStateQueryHandlerTest {
     }
 
     @Test
+    void persistedSummaryFencesAnAlreadyClosedPlanEvenWithoutAProjectedClose() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
+        var summary = new LastRoundSummary(1, 1, List.of());
+        given(gameProjections.findByGameId(gameId))
+                .willReturn(Optional.of(new GameProjection(
+                        gameId, 1, Phase.ACTION_ROUND_1, List.of(), summary, 1, Instant.EPOCH, null, 0, null)));
+        given(roundPlans.findReadiness(gameId))
+                .willReturn(Optional.of(new RoundReadiness(gameId)
+                        .pin(RoundReadiness.Mode.TWO_SLOT)
+                        .ready(1, 1, playerId)));
+        var result = handler.get(gameId, playerId);
+        assertThat(result.myRoundPlan()).isNull();
+        assertThat(result.readyPlayerIds()).isNull();
+        assertThat(result.actionRoundExpiresAt()).isNull();
+    }
+
+    @Test
     void twoSlotFixedDeclarationUsesOnlySpecialSlot() {
         givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))

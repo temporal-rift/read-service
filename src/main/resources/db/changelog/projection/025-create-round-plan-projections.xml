@@ -16,5 +16,29 @@
       <column name="plan" type="JSONB"><constraints nullable="false"/></column>
     </createTable>
     <addUniqueConstraint tableName="actor_round_plan" columnNames="game_id, player_id, era_number, round_number" constraintName="uq_actor_round_plan"/>
+    <addForeignKeyConstraint baseTableName="game_round_readiness" baseColumnNames="game_id"
+        referencedTableName="game_projection" referencedColumnNames="game_id"
+        constraintName="fk_game_round_readiness_game" onDelete="CASCADE"/>
+    <addForeignKeyConstraint baseTableName="actor_round_plan" baseColumnNames="game_id"
+        referencedTableName="game_projection" referencedColumnNames="game_id"
+        constraintName="fk_actor_round_plan_game" onDelete="CASCADE"/>
+    <sql splitStatements="false"><![CDATA[
+      CREATE FUNCTION expire_actor_round_plans() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        DELETE FROM actor_round_plan
+        WHERE game_id = NEW.game_id
+          AND (NEW.phase = 'GAME_ENDED' OR era_number < NEW.era_number
+               OR (NEW.phase = 'ERA_END' AND era_number = NEW.era_number));
+        RETURN NEW;
+      END;
+      $$;
+    ]]></sql>
+    <sql>
+      CREATE TRIGGER expire_actor_round_plans_after_game_change
+      AFTER UPDATE OF era_number, phase ON game_projection
+      FOR EACH ROW
+      WHEN (OLD.era_number IS DISTINCT FROM NEW.era_number OR OLD.phase IS DISTINCT FROM NEW.phase)
+      EXECUTE FUNCTION expire_actor_round_plans();
+    </sql>
   </changeSet>
 </databaseChangeLog>

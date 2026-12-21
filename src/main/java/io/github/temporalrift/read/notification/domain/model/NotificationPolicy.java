@@ -11,6 +11,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 public final class NotificationPolicy {
 
+    private static final String ROUND_MODE_SELECTED = "RoundActionModeSelected";
+    private static final String ROUND_PARTICIPANT_READY = "RoundParticipantReady";
     private static final String GAME_ID_FIELD = "gameId";
     private static final String ERA_NUMBER_FIELD = "eraNumber";
     private static final String PLAYER_ID_FIELD = "playerId";
@@ -63,8 +65,8 @@ public final class NotificationPolicy {
             "EraStarted",
             "EventsDrawn",
             "ActionRoundStarted",
-            "RoundActionModeSelected",
-            "RoundParticipantReady",
+            ROUND_MODE_SELECTED,
+            ROUND_PARTICIPANT_READY,
             "ActivistDeclarationRecorded",
             "ExposeSignatureRevealed",
             "ExposeBehaviorChanged",
@@ -119,15 +121,17 @@ public final class NotificationPolicy {
                     : NullNode.getInstance();
         }
         if (!(payload instanceof ObjectNode objectPayload)) {
-            return payload.deepCopy();
+            return ROUND_MODE_SELECTED.equals(eventType) || ROUND_PARTICIPANT_READY.equals(eventType)
+                    ? NullNode.getInstance()
+                    : payload.deepCopy();
         }
         var publicPayload = objectPayload.deepCopy();
         identityFieldsToRedact(eventType).forEach(publicPayload::remove);
-        if ("RoundParticipantReady".equals(eventType)) {
+        if (ROUND_PARTICIPANT_READY.equals(eventType)) {
             publicPayload.retain(GAME_ID_FIELD, ERA_NUMBER_FIELD, "roundNumber", PLAYER_ID_FIELD);
             removeContainers(publicPayload, GAME_ID_FIELD, ERA_NUMBER_FIELD, "roundNumber", PLAYER_ID_FIELD);
         }
-        if ("RoundActionModeSelected".equals(eventType)) {
+        if (ROUND_MODE_SELECTED.equals(eventType)) {
             publicPayload.retain(GAME_ID_FIELD, "actionMode");
             removeContainers(publicPayload, GAME_ID_FIELD, "actionMode");
         }

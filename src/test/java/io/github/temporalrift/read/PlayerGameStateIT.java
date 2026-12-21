@@ -161,18 +161,7 @@ class PlayerGameStateIT {
                         "pendingPlayerIds",
                         List.of(actor, other, observer)));
         awaitPhase(gameId, "ACTION_ROUND_1");
-        var actorView = objectMapper.readTree(stateBody(gameId, actor));
-        assertThat(actorView.path("myHand").isEmpty()).isTrue();
-        assertThat(actorView.path("actionMode").asString()).isEqualTo("TWO_SLOT");
-        assertThat(actorView.path("myRoundPlan").path("planId").asString()).isEqualTo(firstPlan.toString());
-        assertThat(actorView
-                        .path("myRoundPlan")
-                        .path("card")
-                        .path("targetEventId")
-                        .asString())
-                .isEqualTo(target.toString());
-        assertThat(actorView.path("deadlines").path("actionRoundExpiresAt").isString())
-                .isTrue();
+        assertActorReceipt(gameId, actor, firstPlan, target);
         assertThat(stateBody(gameId, observer)).doesNotContain(target.toString(), firstPlan.toString());
 
         for (var player : List.of(actor, other)) {
@@ -220,12 +209,7 @@ class PlayerGameStateIT {
                         .path("myHand")
                         .isEmpty())
                 .isTrue();
-        var observerView = stateBody(gameId, observer);
-        assertThat(objectMapper.readTree(observerView).path("readyPlayerIds"))
-                .containsExactlyInAnyOrder(objectMapper.valueToTree(actor), objectMapper.valueToTree(other));
-        assertThat(observerView)
-                .doesNotContain(
-                        target.toString(), specialTarget.toString(), firstPlan.toString(), secondPlan.toString());
+        assertObserverReadiness(gameId, observer, actor, other, List.of(target, specialTarget, firstPlan, secondPlan));
 
         var closeId = UUID.randomUUID();
         publish(
@@ -277,6 +261,30 @@ class PlayerGameStateIT {
         assertThat(nextView).doesNotContain(firstPlan.toString(), target.toString());
         assertThat(objectMapper.readTree(nextView).path("readyPlayerIds").isEmpty())
                 .isTrue();
+    }
+
+    private void assertActorReceipt(UUID gameId, UUID actor, UUID firstPlan, UUID target) throws Exception {
+        var actorView = objectMapper.readTree(stateBody(gameId, actor));
+        assertThat(actorView.path("myHand").isEmpty()).isTrue();
+        assertThat(actorView.path("actionMode").asString()).isEqualTo("TWO_SLOT");
+        assertThat(actorView.path("myRoundPlan").path("planId").asString()).isEqualTo(firstPlan.toString());
+        assertThat(actorView
+                        .path("myRoundPlan")
+                        .path("card")
+                        .path("targetEventId")
+                        .asString())
+                .isEqualTo(target.toString());
+        assertThat(actorView.path("deadlines").path("actionRoundExpiresAt").isString())
+                .isTrue();
+    }
+
+    private void assertObserverReadiness(UUID gameId, UUID observer, UUID actor, UUID other, List<UUID> privateIds)
+            throws Exception {
+        var observerView = stateBody(gameId, observer);
+        assertThat(objectMapper.readTree(observerView).path("readyPlayerIds"))
+                .containsExactlyInAnyOrder(objectMapper.valueToTree(actor), objectMapper.valueToTree(other));
+        assertThat(observerView)
+                .doesNotContain(privateIds.stream().map(UUID::toString).toArray(String[]::new));
     }
 
     @Test

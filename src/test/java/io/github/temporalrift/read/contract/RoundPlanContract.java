@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
+import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
 import io.github.temporalrift.read.projection.domain.port.out.RoundPlanRepository;
 
 public abstract class RoundPlanContract extends PortContract {
@@ -16,6 +18,16 @@ public abstract class RoundPlanContract extends PortContract {
     private final UUID other = UUID.randomUUID();
 
     protected abstract RoundPlanRepository port();
+
+    protected abstract GameProjectionRepository gameProjections();
+
+    @BeforeEach
+    void createGameAnchors() {
+        inTransaction(() -> {
+            gameProjections().findByGameIdForUpdate(gameId);
+            gameProjections().findByGameIdForUpdate(otherGameId);
+        });
+    }
 
     @Test
     void receiptIsImmutableAndScopedByGameActorEraAndRound() {
@@ -64,7 +76,7 @@ public abstract class RoundPlanContract extends PortContract {
             port().savePlanIfAbsent(next);
             port().savePlanIfAbsent(elsewhere);
         });
-        inTransaction(() -> port().deleteActorPlans(gameId, 1));
+        inTransaction(() -> port().deleteActorPlansThroughEra(gameId, 1));
         assertThat(inTransaction(() -> port().findActorPlans(gameId, actor, 1))).isEmpty();
         assertThat(inTransaction(() -> port().findActorPlans(gameId, actor, 2))).containsExactly(next);
         inTransaction(() -> port().deleteActorPlans(gameId));
