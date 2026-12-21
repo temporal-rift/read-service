@@ -244,7 +244,16 @@ class TimelineEventsKafkaConsumerTest {
     void handle_annihilationResolved_dispatchesTheGeneratedPayload() {
         var eventId = UUID.randomUUID();
         var payload = new AnnihilationResolvedPayload(
-                UUID.randomUUID(), 2, 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), false, false, true);
+                UUID.randomUUID(),
+                2,
+                1,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                false,
+                null,
+                false,
+                true);
         var message = MessageBuilder.withPayload((Object) payload)
                 .setHeader("eventId", eventId.toString())
                 .setHeader("eventType", "AnnihilationResolved")
