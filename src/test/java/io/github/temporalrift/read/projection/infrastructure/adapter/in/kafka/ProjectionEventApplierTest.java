@@ -275,9 +275,10 @@ class ProjectionEventApplierTest {
                         new ReportedSpecialAvailability(
                                 SpecialAction.ANNIHILATE,
                                 false,
+                                null,
                                 SpecialActionUnavailableReason.NOT_ELIGIBLE_THIS_ROUND),
-                        new ReportedSpecialAvailability(SpecialAction.CORRUPT, true, null),
-                        new ReportedSpecialAvailability(SpecialAction.CASCADE, true, null)));
+                        new ReportedSpecialAvailability(SpecialAction.CORRUPT, true, null, null),
+                        new ReportedSpecialAvailability(SpecialAction.CASCADE, true, null, null)));
     }
 
     private SpecialAvailabilityReport storedAvailability(UUID playerId, int eraNumber, int roundNumber) {
@@ -366,7 +367,8 @@ class ProjectionEventApplierTest {
                         io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat.TOTAL,
                         null,
                         true,
-                        20)));
+                        20),
+                null));
 
         then(victoryRules)
                 .should()
@@ -386,7 +388,7 @@ class ProjectionEventApplierTest {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
 
         then(gameProjections).should(never()).save(any());
     }
@@ -398,7 +400,7 @@ class ProjectionEventApplierTest {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
 
         then(gameProjections).should(never()).save(any());
         then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 0, true, null, "Ada", 0));
@@ -420,6 +422,7 @@ class ProjectionEventApplierTest {
                 List.of(new GameStartedPlayer(player1, maxName), new GameStartedPlayer(player2, otherMaxName)),
                 3,
                 30,
+                null,
                 null));
 
         then(gamePlayers).should().save(gameId, new GamePlayer(player1, 0, true, null, maxName, 0));
@@ -441,7 +444,7 @@ class ProjectionEventApplierTest {
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.of(existingPlayer));
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
 
         then(gameProjections).should(never()).save(any());
         then(playerGameStates).should().save(existingPlayerState);
@@ -458,7 +461,7 @@ class ProjectionEventApplierTest {
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
 
         then(playerGameStates).should().save(new PlayerGameState(gameId, playerId, "ERASERS", List.of()));
     }
@@ -472,7 +475,7 @@ class ProjectionEventApplierTest {
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
 
         then(playerGameStates).should().save(new PlayerGameState(gameId, playerId, null, List.of(card)));
     }
@@ -485,7 +488,7 @@ class ProjectionEventApplierTest {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null));
+                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
 
         then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 0, false, null, "Ada", 0));
     }
@@ -628,6 +631,9 @@ class ProjectionEventApplierTest {
                 1,
                 List.of(new EventsDrawnFutureEvent(
                         eventId,
+                        null,
+                        null,
+                        null,
                         "Title",
                         List.of(),
                         io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.CarryOverState.FRESH)));
@@ -646,8 +652,11 @@ class ProjectionEventApplierTest {
                 1,
                 List.of(new EventsDrawnFutureEvent(
                         eventId,
+                        null,
+                        null,
+                        null,
                         "Title",
-                        List.of(new EventsDrawnOutcome(outcomeId, "desc", 50)),
+                        List.of(new EventsDrawnOutcome(outcomeId, null, "desc", 50)),
                         io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.CarryOverState.FRESH)));
 
         applier.applyEventsDrawn(payload);
@@ -667,6 +676,9 @@ class ProjectionEventApplierTest {
                 2,
                 List.of(new EventsDrawnFutureEvent(
                         eventId,
+                        null,
+                        null,
+                        null,
                         "Stalled Event",
                         List.of(),
                         io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.CarryOverState
@@ -716,7 +728,13 @@ class ProjectionEventApplierTest {
     private static EventsDrawnFutureEvent drawn(
             UUID eventId, io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.CarryOverState state) {
         return new EventsDrawnFutureEvent(
-                eventId, "Event", List.of(new EventsDrawnOutcome(UUID.randomUUID(), "desc", 50)), state);
+                eventId,
+                null,
+                null,
+                null,
+                "Event",
+                List.of(new EventsDrawnOutcome(UUID.randomUUID(), null, "desc", 50)),
+                state);
     }
 
     @Test
@@ -1042,7 +1060,7 @@ class ProjectionEventApplierTest {
                 2,
                 List.of(
                         new ForesightRevealedEvent(
-                                first, "Collapse", List.of(new ForesightRevealedOutcome(outcome, "Falls", 60))),
+                                first, "Collapse", List.of(new ForesightRevealedOutcome(outcome, null, "Falls", 60))),
                         new ForesightRevealedEvent(second, "Rise", List.of())),
                 null));
 
@@ -1102,7 +1120,7 @@ class ProjectionEventApplierTest {
         applier.applyGameEnded(new GameEndedPayload(
                 gameId,
                 "WIN_CONDITION_MET",
-                List.of(new GameEndedPlayerScoreResult(playerId, Faction.ERASERS, 20, null))));
+                List.of(new GameEndedPlayerScoreResult(playerId, Faction.ERASERS, 20, null, null))));
 
         then(gameProjections).should().save(new GameProjection(gameId, 3, Phase.GAME_ENDED));
         then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 20, true, "ERASERS"));
@@ -1927,6 +1945,9 @@ class ProjectionEventApplierTest {
                 1,
                 List.of(new EventsDrawnFutureEvent(
                         eventId,
+                        null,
+                        null,
+                        null,
                         "Title",
                         List.of(),
                         io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.CarryOverState.FRESH))));
@@ -2317,6 +2338,9 @@ class ProjectionEventApplierTest {
                 2,
                 List.of(new EventsDrawnFutureEvent(
                         eventId,
+                        null,
+                        null,
+                        null,
                         "Next-era event",
                         List.of(),
                         io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.CarryOverState.FRESH))));
@@ -2465,7 +2489,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
 
         applier.applyActivistDeclarationRecorded(new ActivistDeclarationRecordedPayload(
-                gameId, 1, 1, playerId, ActivistDeclarationMode.RALLY, targetEventId, targetOutcomeId));
+                gameId, 1, 1, playerId, ActivistDeclarationMode.RALLY, targetEventId, targetOutcomeId, null, null));
 
         then(publicDeclarations)
                 .should()
@@ -2866,7 +2890,7 @@ class ProjectionEventApplierTest {
         applier.applyGameEnded(new GameEndedPayload(
                 gameId,
                 "WIN_CONDITION_MET",
-                List.of(new GameEndedPlayerScoreResult(playerId, Faction.WEAVERS, 20, null))));
+                List.of(new GameEndedPlayerScoreResult(playerId, Faction.WEAVERS, 20, null, null))));
 
         then(terminalResults)
                 .should()
@@ -2890,8 +2914,8 @@ class ProjectionEventApplierTest {
                 gameId,
                 "ALL_PLAYERS_ABANDONED",
                 List.of(
-                        new GameEndedPlayerScoreResult(firstPlayer, Faction.PROPHETS, 12, null),
-                        new GameEndedPlayerScoreResult(secondPlayer, Faction.WEAVERS, 7, null))));
+                        new GameEndedPlayerScoreResult(firstPlayer, Faction.PROPHETS, 12, null, null),
+                        new GameEndedPlayerScoreResult(secondPlayer, Faction.WEAVERS, 7, null, null))));
 
         then(terminalResults)
                 .should()
@@ -3227,7 +3251,8 @@ class ProjectionEventApplierTest {
                                 .ERA_PLACEMENT,
                         List.of(2, 1),
                         false,
-                        null)));
+                        null),
+                null));
 
         then(victoryRules)
                 .should()
@@ -3237,7 +3262,7 @@ class ProjectionEventApplierTest {
 
     @Test
     void applyGameStarted_withoutVictoryRules_storesNone() {
-        applier.applyGameStarted(new GameStartedPayload(gameId, UUID.randomUUID(), List.of(), 3, 30, null));
+        applier.applyGameStarted(new GameStartedPayload(gameId, UUID.randomUUID(), List.of(), 3, 30, null, null));
 
         then(victoryRules).shouldHaveNoInteractions();
     }
@@ -3254,7 +3279,8 @@ class ProjectionEventApplierTest {
                         io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat.UNKNOWN,
                         null,
                         false,
-                        null)));
+                        null),
+                null));
 
         then(victoryRules).shouldHaveNoInteractions();
     }
@@ -3345,9 +3371,10 @@ class ProjectionEventApplierTest {
                                 placed,
                                 Faction.WEAVERS,
                                 14,
+                                null,
                                 new io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.MatchPoints(
                                         5, 2)),
-                        new GameEndedPlayerScoreResult(total, Faction.ERASERS, 9, null))));
+                        new GameEndedPlayerScoreResult(total, Faction.ERASERS, 9, null, null))));
 
         then(terminalResults)
                 .should()

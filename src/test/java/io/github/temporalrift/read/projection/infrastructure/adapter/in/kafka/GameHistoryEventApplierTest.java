@@ -118,8 +118,11 @@ class GameHistoryEventApplierTest {
                 1,
                 List.of(new EventsDrawnFutureEvent(
                         eventId,
+                        null,
+                        null,
+                        null,
                         "Event",
-                        List.of(new EventsDrawnOutcome(outcomeId, "Outcome", 100)),
+                        List.of(new EventsDrawnOutcome(outcomeId, null, "Outcome", 100)),
                         CarryOverState.FRESH)));
     }
 
