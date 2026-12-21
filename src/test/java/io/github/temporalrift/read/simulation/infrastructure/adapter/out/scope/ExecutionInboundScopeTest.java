@@ -26,8 +26,8 @@ class ExecutionInboundScopeTest {
 
     private static final UUID CASE_KEY = UUID.randomUUID();
     private static final UUID GAME_ID = UUID.randomUUID();
-    private static final ExecutionScope UNBOUND = new ExecutionScope(CASE_KEY, null);
-    private static final ExecutionScope HOSTING = new ExecutionScope(CASE_KEY, GAME_ID);
+    private static final ExecutionScope UNBOUND = new ExecutionScope(CASE_KEY, null, true);
+    private static final ExecutionScope HOSTING = new ExecutionScope(CASE_KEY, GAME_ID, true);
 
     @Mock
     ExecutionRepository executions;
@@ -108,7 +108,7 @@ class ExecutionInboundScopeTest {
 
     @Test
     void anotherGameThanTheHostedOneIsNotAdmitted() {
-        var hostingAnother = new ExecutionScope(CASE_KEY, UUID.randomUUID());
+        var hostingAnother = new ExecutionScope(CASE_KEY, UUID.randomUUID(), true);
         given(executions.findScope()).willReturn(Optional.of(hostingAnother));
         given(executions.findScopeForHandling()).willReturn(Optional.of(hostingAnother));
 
@@ -132,6 +132,18 @@ class ExecutionInboundScopeTest {
 
         assertThat(scope().admits(inMemory())).isFalse();
 
+        verify(executions, never()).bindGame(any(), any());
+    }
+
+    @Test
+    void privateRecordRequiresTheFenceMarkerFromTheLockedExecution() {
+        given(executions.findScope()).willReturn(Optional.of(UNBOUND));
+        given(executions.findScopeForBinding()).willReturn(Optional.of(new ExecutionScope(CASE_KEY, null, false)));
+
+        assertThat(scope().admits(new InboundRecord("game.actor-round-plans", 0, 3L, GAME_ID)))
+                .isFalse();
+
+        verifyNoInteractions(eventFence);
         verify(executions, never()).bindGame(any(), any());
     }
 

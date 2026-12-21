@@ -113,6 +113,6 @@ class InMemoryExecutionRepository implements ExecutionRepository {
     }
 
     private static ExecutionScope scopeOf(Execution execution) {
-        return new ExecutionScope(execution.context().caseKey(), execution.gameId());
+        return new ExecutionScope(execution.context().caseKey(), execution.gameId(), true);
     }
 }
