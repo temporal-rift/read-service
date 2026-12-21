@@ -54,7 +54,8 @@ class JpaGameProjectionAdapterTest {
                 9,
                 Instant.EPOCH,
                 List.of(affected),
-                List.of());
+                List.of(),
+                null);
         given(repository.findById(gameId)).willReturn(Optional.empty());
 
         adapter.save(projection);
@@ -86,7 +87,8 @@ class JpaGameProjectionAdapterTest {
                 4,
                 Instant.EPOCH,
                 List.of(oldEvent),
-                List.of()));
+                List.of(),
+                null));
         given(repository.findById(gameId)).willReturn(Optional.of(existing));
 
         adapter.save(new GameProjection(
@@ -101,7 +103,8 @@ class JpaGameProjectionAdapterTest {
                 4,
                 Instant.EPOCH,
                 List.of(newEvent),
-                List.of()));
+                List.of(),
+                null));
 
         assertThat(existing.toDomain().affectedEventIds()).containsExactly(newEvent);
         assertThat(existing.toDomain().revision()).isEqualTo(5);

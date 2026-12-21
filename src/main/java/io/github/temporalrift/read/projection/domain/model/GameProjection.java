@@ -2,6 +2,7 @@ package io.github.temporalrift.read.projection.domain.model;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -27,7 +28,8 @@ public record GameProjection(
         long revision,
         Instant lastUpdatedAt,
         List<UUID> affectedEventIds,
-        List<UUID> cascadedEventIds) {
+        List<UUID> cascadedEventIds,
+        RoundActionMode actionMode) {
 
     public GameProjection {
         pendingParadoxIds = List.copyOf(pendingParadoxIds);
@@ -36,11 +38,11 @@ public record GameProjection(
     }
 
     public GameProjection(UUID gameId, int eraNumber, Phase phase) {
-        this(gameId, eraNumber, phase, List.of(), null, null, null, null, 0, null, List.of(), List.of());
+        this(gameId, eraNumber, phase, List.of(), null, null, null, null, 0, null, List.of(), List.of(), null);
     }
 
     public GameProjection(UUID gameId, int eraNumber, Phase phase, List<UUID> pendingParadoxIds) {
-        this(gameId, eraNumber, phase, pendingParadoxIds, null, null, null, null, 0, null, List.of(), List.of());
+        this(gameId, eraNumber, phase, pendingParadoxIds, null, null, null, null, 0, null, List.of(), List.of(), null);
     }
 
     public GameProjection(
@@ -57,7 +59,8 @@ public record GameProjection(
                 0,
                 null,
                 List.of(),
-                List.of());
+                List.of(),
+                null);
     }
 
     public GameProjection(
@@ -83,6 +86,26 @@ public record GameProjection(
                 revision,
                 lastUpdatedAt,
                 List.of(),
-                List.of());
+                List.of(),
+                null);
+    }
+
+    public GameProjection pinActionMode(RoundActionMode selected) {
+        return actionMode == null
+                ? new GameProjection(
+                        gameId,
+                        eraNumber,
+                        phase,
+                        pendingParadoxIds,
+                        lastRoundSummary,
+                        currentRoundNumber,
+                        actionRoundExpiresAt,
+                        paradoxResolutionExpiresAt,
+                        revision,
+                        lastUpdatedAt,
+                        affectedEventIds,
+                        cascadedEventIds,
+                        Objects.requireNonNull(selected))
+                : this;
     }
 }

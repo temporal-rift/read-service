@@ -75,14 +75,27 @@ public abstract class GameProjectionContract extends PortContract {
                 0,
                 null,
                 List.of(),
-                List.of(HIGH, LOW))));
+                List.of(HIGH, LOW),
+                null)));
         assertThat(inTransaction(() -> port().findByGameId(gameId))
                         .orElseThrow()
                         .cascadedEventIds())
                 .containsExactly(HIGH, LOW);
 
         inTransaction(() -> port().save(new GameProjection(
-                gameId, 2, Phase.RESOLUTION, List.of(), null, null, null, null, 1, null, List.of(), List.of(HIGH))));
+                gameId,
+                2,
+                Phase.RESOLUTION,
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                1,
+                null,
+                List.of(),
+                List.of(HIGH),
+                null)));
 
         assertThat(inTransaction(() -> port().findByGameId(gameId))
                         .orElseThrow()
@@ -166,7 +179,7 @@ public abstract class GameProjectionContract extends PortContract {
     private static GameProjection projection(
             UUID gameId, int era, Phase phase, List<UUID> paradoxes, Instant expiresAt) {
         return new GameProjection(
-                gameId, era, phase, paradoxes, null, 1, expiresAt, null, 0, Instant.now(), List.of(), List.of());
+                gameId, era, phase, paradoxes, null, 1, expiresAt, null, 0, Instant.now(), List.of(), List.of(), null);
     }
 
     private static void await(CountDownLatch latch) {

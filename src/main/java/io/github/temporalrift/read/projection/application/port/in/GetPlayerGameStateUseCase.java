@@ -20,6 +20,8 @@ import io.github.temporalrift.read.projection.domain.model.PublicBand;
 import io.github.temporalrift.read.projection.domain.model.PublicDeclaration;
 import io.github.temporalrift.read.projection.domain.model.ResolutionCardOffer;
 import io.github.temporalrift.read.projection.domain.model.RevealedIntelEntry;
+import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
+import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
 import io.github.temporalrift.read.projection.domain.model.VictoryRules;
@@ -72,7 +74,10 @@ public interface GetPlayerGameStateUseCase {
             List<UUID> cascadedEventIds,
             List<ResolutionCardOffer.Card> myEligibleResolutionCards,
             List<SpecialAvailability> mySpecialAvailability,
-            VictoryRules victory) {
+            VictoryRules victory,
+            RoundActionMode actionMode,
+            RoundPlan.View myRoundPlan,
+            List<UUID> readyPlayerIds) {
 
         public record SubmissionProgress(int submittedCount, int totalPlayers, List<UUID> pendingPlayerIds) {
             public SubmissionProgress {
@@ -155,6 +160,9 @@ public interface GetPlayerGameStateUseCase {
                     cascadedEventIds,
                     myEligibleResolutionCards,
                     mySpecialAvailability,
+                    null,
+                    null,
+                    null,
                     null);
         }
 

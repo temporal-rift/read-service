@@ -62,6 +62,7 @@
         <projection-api.version>11.1.0</projection-api.version>
         <session-event.version>8.1.0</session-event.version>
         <action-event.version>10.1.0</action-event.version>
+        <actor-round-plan-event.version>1.1.0</actor-round-plan-event.version>
         <scoring-event.version>3.5.0</scoring-event.version>
         <timeline-event.version>7.9.0</timeline-event.version>
         <simulation-control-api.version>2.3.0</simulation-control-api.version>
@@ -97,6 +98,11 @@
             <groupId>io.github.temporal-rift</groupId>
             <artifactId>action-event</artifactId>
             <version>${action-event.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.temporal-rift</groupId>
+            <artifactId>actor-round-plan-event</artifactId>
+            <version>${actor-round-plan-event.version}</version>
         </dependency>
         <!-- Spec-only: bundles scoring-event's asyncapi.yml, no compiled code. Consumed for ScoresUpdated,
              which this service reads from game.events but does not produce. -->

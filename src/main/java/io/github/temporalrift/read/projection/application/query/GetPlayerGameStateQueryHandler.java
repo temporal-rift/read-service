@@ -11,6 +11,7 @@ import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,10 +23,14 @@ import io.github.temporalrift.read.projection.domain.model.DetectedParadox;
 import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.Phase;
+import io.github.temporalrift.read.projection.domain.model.PlayerGameState;
 import io.github.temporalrift.read.projection.domain.model.PlayerNotInGameException;
 import io.github.temporalrift.read.projection.domain.model.PlayerSubmission;
 import io.github.temporalrift.read.projection.domain.model.ResolutionCardOffer;
 import io.github.temporalrift.read.projection.domain.model.RevealedIntelEntry;
+import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
+import io.github.temporalrift.read.projection.domain.model.RoundPlan;
+import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
@@ -35,9 +40,11 @@ import io.github.temporalrift.read.projection.domain.model.VictoryRules;
 class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
 
     private final ProjectionRepositories stores;
+    private final int maxEras;
 
-    GetPlayerGameStateQueryHandler(ProjectionRepositories stores) {
+    GetPlayerGameStateQueryHandler(ProjectionRepositories stores, @Value("${game.rules.max-eras}") int maxEras) {
         this.stores = stores;
+        this.maxEras = maxEras;
     }
 
     @Override
@@ -62,6 +69,7 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
         var myJammedUntilRound =
                 playerGameState.effectiveJammedUntilRound(gameProjection.eraNumber(), gameProjection.phase());
         var inActionRound = isActionRound(gameProjection.phase());
+        var actionRound = actionRoundView(gameProjection, playerGameState, myJammedUntilRound);
         var paradoxOpen = gameProjection.phase() == Phase.PARADOX_RESOLUTION
                 && !gameProjection.pendingParadoxIds().isEmpty();
         var declarationWindow = openDeclarationWindow(gameProjection);
@@ -96,7 +104,7 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                 playerGameState.pendingHandSelection() == null
                         ? null
                         : playerGameState.pendingHandSelection().expiresAt(),
-                inActionRound ? gameProjection.actionRoundExpiresAt() : null,
+                actionRound.open() ? gameProjection.actionRoundExpiresAt() : null,
                 declarationWindow.map(DeclarationWindow::expiresAt).orElse(null),
                 paradoxOpen ? gameProjection.paradoxResolutionExpiresAt() : null,
                 declarationWindow.isPresent(),
@@ -121,7 +129,7 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                                 .findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, era)
                                 .orElse(null),
                         null),
-                inActionRound
+                actionRound.legacyOpen()
                         ? progress(
                                 gameId,
                                 gameProjection.eraNumber(),
@@ -143,8 +151,86 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                         ? eligibleResolutionCards(gameId, playerId, gameProjection.eraNumber(), mySubmissions)
                                 .orElse(null)
                         : null,
-                inActionRound ? currentRoundAvailability(gameProjection, playerId) : null,
-                victory);
+                actionRound.availability(),
+                victory,
+                actionRound.mode(),
+                actionRound.plan(),
+                actionRound.readyIds());
+    }
+
+    private record ActionRoundView(
+            RoundActionMode mode,
+            boolean open,
+            List<SpecialAvailability> availability,
+            RoundPlan.View plan,
+            List<UUID> readyIds) {
+        boolean legacyOpen() {
+            return open && mode != RoundActionMode.TWO_SLOT;
+        }
+    }
+
+    private ActionRoundView actionRoundView(GameProjection game, PlayerGameState player, Integer jammedUntilRound) {
+        var mode = game.actionMode();
+        if (!isActionRound(game.phase())) {
+            return new ActionRoundView(mode, false, null, null, null);
+        }
+        if (mode != RoundActionMode.TWO_SLOT) {
+            return new ActionRoundView(mode, true, currentRoundAvailability(game, player.playerId()), null, null);
+        }
+        var readiness =
+                stores.roundPlans().findReadiness(game.gameId()).orElseGet(() -> new RoundReadiness(game.gameId()));
+        var roundNumber = game.currentRoundNumber();
+        if (roundNumber == null
+                || readiness.closedFor(game.eraNumber(), roundNumber)
+                || summaryCloses(game, roundNumber)) {
+            return new ActionRoundView(mode, false, null, null, null);
+        }
+        var readyIds = readiness.readyPlayerIdsFor(game.eraNumber(), roundNumber);
+        var availability = currentRoundAvailability(game, player.playerId());
+        var plan = roundPlan(game, player, availability, readyIds, jammedUntilRound);
+        return new ActionRoundView(mode, true, availability, plan, readyIds);
+    }
+
+    private static boolean summaryCloses(GameProjection game, int roundNumber) {
+        var summary = game.lastRoundSummary();
+        return summary != null && summary.eraNumber() == game.eraNumber() && summary.roundNumber() >= roundNumber;
+    }
+
+    private RoundPlan.View roundPlan(
+            GameProjection game,
+            PlayerGameState player,
+            List<SpecialAvailability> availability,
+            List<UUID> readyIds,
+            Integer jammedUntilRound) {
+        var playerId = player.playerId();
+        var plans = stores.roundPlans().findActorPlans(game.gameId(), playerId, game.eraNumber());
+        var locked = plans.stream()
+                .filter(plan -> Objects.equals(game.currentRoundNumber(), plan.roundNumber()))
+                .findFirst()
+                .orElse(null);
+        if (locked != null) {
+            return new RoundPlan.View(
+                    false, false, locked.planId(), locked.card(), locked.special(), locked.declaration());
+        }
+        var declaration = Objects.equals(game.currentRoundNumber(), 1)
+                ? stores.publicDeclarations().findByGameIdAndEraNumber(game.gameId(), game.eraNumber()).stream()
+                        .filter(value -> value.playerId().equals(playerId))
+                        .map(value -> new RoundPlan.Declaration(
+                                DeclarationOffer.Mode.valueOf(value.mode()),
+                                value.targetEventId(),
+                                value.targetOutcomeId()))
+                        .findFirst()
+                        .orElse(null)
+                : null;
+        var ready = readyIds.contains(playerId);
+        var cardAvailable = !ready
+                && player.myHand().stream().anyMatch(card -> card.isPlayable(game.phase(), game.eraNumber(), maxEras));
+        var specialAvailable = !ready
+                && declaration == null
+                && jammedUntilRound == null
+                && availability != null
+                && availability.stream().anyMatch(SpecialAvailability::available);
+        return new RoundPlan.View(cardAvailable, specialAvailable, null, null, null, declaration);
     }
 
     private TerminalResult terminalResult(GameProjection projection) {

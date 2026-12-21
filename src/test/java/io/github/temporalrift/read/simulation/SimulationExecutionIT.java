@@ -32,6 +32,8 @@ import tools.jackson.databind.ObjectMapper;
 import io.github.temporalrift.read.SimulationIntegrationTest;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
+import io.github.temporalrift.read.shared.InboundRecord;
+import io.github.temporalrift.read.shared.InboundScope;
 import io.github.temporalrift.read.simulation.SimulationFacts.Fact;
 import io.github.temporalrift.read.simulation.SimulationFacts.Game;
 import io.github.temporalrift.read.simulation.domain.port.out.SourceWatermarks;
@@ -70,6 +72,19 @@ class SimulationExecutionIT extends SimulationExecutionContract {
 
     @Autowired
     ObjectMapper objectMapper;
+
+    @Test
+    void retainedExecutionWithoutActorReceiptFenceCannotBindFromPrivateTopic() throws Exception {
+        configure(UUID.randomUUID()).andExpect(status().isOk());
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT actor_receipt_fence_captured FROM simulation_execution WHERE id = 1", Boolean.class))
+                .isTrue();
+        jdbcTemplate.update("UPDATE simulation_execution SET actor_receipt_fence_captured = false WHERE id = 1");
+        var inbound = new InboundRecord("game.actor-round-plans", 0, Long.MAX_VALUE, UUID.randomUUID());
+        inTransaction(() -> assertThat(bean(InboundScope.class).admits(inbound)).isFalse());
+        assertThat(jdbcTemplate.queryForObject("SELECT game_id FROM simulation_execution WHERE id = 1", UUID.class))
+                .isNull();
+    }
 
     @Override
     protected MockMvc mvc() {

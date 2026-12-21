@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.read.shared.InboundRecord;
 import io.github.temporalrift.read.shared.InboundScope;
+import io.github.temporalrift.read.simulation.domain.execution.ExecutionScope;
 import io.github.temporalrift.read.simulation.domain.port.out.EventFence;
 import io.github.temporalrift.read.simulation.domain.port.out.ExecutionRepository;
 
@@ -44,7 +45,7 @@ class ExecutionInboundScope implements InboundScope {
         // binders queue on one lock instead of each holding a shared lock the other one needs to upgrade.
         var binding = seen.gameId() == null;
         var scope = (binding ? executions.findScopeForBinding() : executions.findScopeForHandling()).orElse(null);
-        if (scope == null || isFenced(inbound)) {
+        if (scope == null || isFenced(scope, inbound)) {
             return false;
         }
         if (scope.gameId() != null) {
@@ -58,7 +59,10 @@ class ExecutionInboundScope implements InboundScope {
         return true;
     }
 
-    private boolean isFenced(InboundRecord inbound) {
+    private boolean isFenced(ExecutionScope scope, InboundRecord inbound) {
+        if ("game.actor-round-plans".equals(inbound.topic()) && !scope.actorReceiptFenceCaptured()) {
+            return true;
+        }
         return inbound.topic() != null
                 && inbound.partition() != null
                 && inbound.offset() != null

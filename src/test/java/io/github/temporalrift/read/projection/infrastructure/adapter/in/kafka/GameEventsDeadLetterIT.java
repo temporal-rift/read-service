@@ -12,7 +12,8 @@ import java.util.stream.StreamSupport;
 
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.ConsumerFactory;
@@ -24,14 +25,11 @@ import org.springframework.messaging.support.MessageBuilder;
 import io.github.temporalrift.read.ReadServiceIntegrationTest;
 
 /**
- * Proves a poison {@code game.events} record is retried, parked on {@code game.events.dlq} with its original
+ * Proves a poison record is retried, parked on its source-specific dead-letter topic with its original
  * key and identity headers, and does not block a later, unrelated record from still being claimed.
  */
 @ReadServiceIntegrationTest
 class GameEventsDeadLetterIT {
-
-    private static final String DEAD_LETTER_TOPIC = "game.events.dlq";
-    private static final String GAME_EVENTS_TOPIC = "game.events";
 
     @Autowired
     KafkaTemplate<Object, Object> kafkaTemplate;
@@ -42,46 +40,50 @@ class GameEventsDeadLetterIT {
     @Autowired
     JdbcTemplate jdbcTemplate;
 
-    @Test
-    void poisonRecord_isParkedAndFollowingRecordStillProcesses() {
+    @ParameterizedTest
+    @CsvSource({
+        "game.events, GameStarted, projection.game-events",
+        "game.actor-round-plans, ActorRoundPlanLocked, projection.actor-round-plans"
+    })
+    void poisonRecord_isParkedAndFollowingRecordStillProcesses(String topic, String eventType, String consumer) {
         var gameId = UUID.randomUUID();
         var poisonEventId = UUID.randomUUID();
         var followingEventId = UUID.randomUUID();
 
         try (var deadLetterConsumer = consumerFactory.createConsumer("dead-letter-it-" + UUID.randomUUID(), "")) {
-            deadLetterConsumer.subscribe(List.of(DEAD_LETTER_TOPIC));
+            deadLetterConsumer.subscribe(List.of(topic + ".dlq"));
 
-            publishPoisonGameStarted(gameId, poisonEventId);
-            publishPlainRecord(gameId, followingEventId);
+            publishPoison(topic, eventType, gameId, poisonEventId);
+            publishPlainRecord(topic, gameId, followingEventId);
 
             var parked = await().atMost(Duration.ofSeconds(30))
                     .until(() -> parkedRecord(deadLetterConsumer, poisonEventId), Objects::nonNull);
 
             assertThat(parked.key()).isEqualTo(gameId.toString());
             assertThat(headerValue(parked, "eventId")).isEqualTo(poisonEventId.toString());
-            assertThat(headerValue(parked, "eventType")).isEqualTo("GameStarted");
+            assertThat(headerValue(parked, "eventType")).isEqualTo(eventType);
             assertThat(headerValue(parked, "version")).isEqualTo("1");
             assertThat(headerValue(parked, KafkaHeaders.DLT_EXCEPTION_MESSAGE)).isNotBlank();
-            awaitClaim(followingEventId, "projection.game-events");
+            awaitClaim(followingEventId, consumer);
         }
     }
 
-    private void publishPoisonGameStarted(UUID gameId, UUID eventId) {
+    private void publishPoison(String topic, String eventType, UUID gameId, UUID eventId) {
         Message<Object> message = MessageBuilder.withPayload((Object) "not-valid-json".getBytes(StandardCharsets.UTF_8))
-                .setHeader(KafkaHeaders.TOPIC, GAME_EVENTS_TOPIC)
+                .setHeader(KafkaHeaders.TOPIC, topic)
                 .setHeader(KafkaHeaders.KEY, gameId.toString())
                 .setHeader("eventId", eventId.toString())
-                .setHeader("eventType", "GameStarted")
+                .setHeader("eventType", eventType)
                 .setHeader("version", "1")
                 .build();
         kafkaTemplate.send(message);
     }
 
-    private void publishPlainRecord(UUID gameId, UUID eventId) {
+    private void publishPlainRecord(String topic, UUID gameId, UUID eventId) {
         // Same key as the poison record so both land on the same partition -- proving that partition
         // keeps flowing after the poison record is parked, not just that some other partition is fine.
         Message<Object> message = MessageBuilder.withPayload((Object) new byte[0])
-                .setHeader(KafkaHeaders.TOPIC, GAME_EVENTS_TOPIC)
+                .setHeader(KafkaHeaders.TOPIC, topic)
                 .setHeader(KafkaHeaders.KEY, gameId.toString())
                 .setHeader("eventId", eventId.toString())
                 .build();

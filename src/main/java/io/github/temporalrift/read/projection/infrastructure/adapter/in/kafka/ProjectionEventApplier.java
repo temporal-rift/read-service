@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundClosedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundPassedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundStartedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActivistDeclarationRecordedPayload;
@@ -25,6 +27,8 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Par
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ParadoxResolutionCardsOfferedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ParadoxResolutionPassedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PlayerJammedPayload;
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundActionModeSelectedPayload;
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundParticipantReadyPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionAvailabilityReportedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
@@ -96,7 +100,10 @@ import io.github.temporalrift.read.projection.domain.model.RevealedHandCardIntel
 import io.github.temporalrift.read.projection.domain.model.RevealedInfluenceIntel;
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityIntel;
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityOutcome;
+import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
 import io.github.temporalrift.read.projection.domain.model.RoundActionSummary;
+import io.github.temporalrift.read.projection.domain.model.RoundPlan;
+import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
@@ -169,6 +176,7 @@ class ProjectionEventApplier {
     // delivery order is not a safe assumption. Find-or-create rather than skip-on-missing, matching
     // game-service's own ActionStateProjectionEventListener.onHandDealt precedent for the same race.
     void applyFactionAssigned(FactionAssignedPayload payload) {
+        lockGame(payload.gameId());
         var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
         stores.playerGameStates()
                 .save(new PlayerGameState(
@@ -186,6 +194,7 @@ class ProjectionEventApplier {
     // Eras never move backward within a game, so a payload older than the last-recorded jam era can only be a
     // delayed resubmission of a stale event; applying it would wrongly revert an already-superseded jam.
     void applyPlayerJammed(PlayerJammedPayload payload) {
+        lockGame(payload.gameId());
         var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
         if (existing.jammedEraNumber() != null && payload.eraNumber() < existing.jammedEraNumber()) {
             log.warn("PlayerJammed for past era {} in game {} — skipping", payload.eraNumber(), payload.gameId());
@@ -212,6 +221,8 @@ class ProjectionEventApplier {
                     payload.gameId());
             return;
         }
+        stores.roundPlans().deleteActorPlansThroughEra(payload.gameId(), payload.eraNumber() - 1);
+        trimRoundFacts(payload.gameId(), payload.eraNumber() - 1);
         stores.gameProjections()
                 .save(new GameProjection(
                         payload.gameId(),
@@ -225,7 +236,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         List.of(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
     }
 
     void applyEventsDrawn(EventsDrawnPayload payload) {
@@ -248,7 +260,8 @@ class ProjectionEventApplier {
                             existing.revision(),
                             existing.lastUpdatedAt(),
                             List.of(),
-                            existing.cascadedEventIds()));
+                            existing.cascadedEventIds(),
+                            existing.actionMode()));
         }
         // The payload lists the era's events in reveal order, carry-overs included; each keeps its payload position.
         for (var revealIndex = 0; revealIndex < payload.events().size(); revealIndex++) {
@@ -274,6 +287,7 @@ class ProjectionEventApplier {
 
     // HandDealt holds the unresolved pool. The last final hand remains playable until HandSelected arrives.
     void applyHandDealt(HandDealtPayload payload) {
+        lockGame(payload.gameId());
         var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
         var pendingCards = payload.cards().stream()
                 .map(card -> new PendingHandCard(
@@ -301,7 +315,14 @@ class ProjectionEventApplier {
             return;
         }
         var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
+        var spent =
+                stores.roundPlans().findActorPlans(payload.gameId(), payload.playerId(), payload.eraNumber()).stream()
+                        .map(RoundPlan::card)
+                        .filter(Objects::nonNull)
+                        .map(RoundPlan.Card::cardInstanceId)
+                        .collect(Collectors.toSet());
         var hand = payload.cards().stream()
+                .filter(card -> !spent.contains(card.cardInstanceId()))
                 .map(card -> new HandCard(
                         card.cardInstanceId(),
                         card.cardType().name(),
@@ -379,7 +400,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         List.of(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
         stores.revealedProbabilityIntel().deleteByGameIdAndEraNumber(payload.gameId(), payload.eraNumber());
         stores.revealedInfluenceIntel().deleteByGameIdAndEraNumber(payload.gameId(), payload.eraNumber());
         stores.revealedHandCardIntel().deleteByGameIdAndEraNumber(payload.gameId(), payload.eraNumber());
@@ -396,6 +418,8 @@ class ProjectionEventApplier {
         stores.publicDeclarations().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.exposeFacts().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.playerSubmissions().deleteByGameIdAndEraNumber(gameId, eraNumber);
+        stores.roundPlans().deleteActorPlansThroughEra(gameId, eraNumber);
+        trimRoundFacts(gameId, eraNumber);
         stores.blockedAnnihilations().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationWindows().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationOffers().deleteByGameIdAndEraNumber(gameId, eraNumber);
@@ -443,7 +467,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         List.of(),
-                        cascadedEventIds));
+                        cascadedEventIds,
+                        existing.actionMode()));
         stores.revealedProbabilityIntel().deleteByGameId(payload.gameId());
         stores.revealedInfluenceIntel().deleteByGameId(payload.gameId());
         stores.revealedHandCardIntel().deleteByGameId(payload.gameId());
@@ -453,6 +478,8 @@ class ProjectionEventApplier {
         stores.publicDeclarations().deleteByGameId(payload.gameId());
         stores.exposeFacts().deleteByGameId(payload.gameId());
         stores.playerSubmissions().deleteByGameId(payload.gameId());
+        stores.roundPlans().deleteActorPlans(payload.gameId());
+        stores.roundPlans().deleteReadiness(payload.gameId());
         stores.blockedAnnihilations().deleteByGameId(payload.gameId());
         stores.declarationWindows().deleteByGameId(payload.gameId());
         stores.declarationOffers().deleteByGameId(payload.gameId());
@@ -503,7 +530,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         List.of(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
     }
 
     // Keeps only the newest round per player, ordered by era then round: a late delivery of an earlier round
@@ -533,6 +561,77 @@ class ProjectionEventApplier {
             return;
         }
         stores.specialAvailabilities().save(report);
+    }
+
+    void applyRoundMode(RoundActionModeSelectedPayload payload) {
+        var game = lockGame(payload.gameId());
+        if (game.phase() == Phase.GAME_ENDED) {
+            return;
+        }
+        var pinned =
+                game.pinActionMode(RoundActionMode.valueOf(payload.actionMode().name()));
+        if (!game.equals(pinned)) {
+            stores.gameProjections().save(pinned);
+        }
+    }
+
+    void applyRoundReady(RoundParticipantReadyPayload payload) {
+        var game = lockGame(payload.gameId());
+        if (isSupersededOrGameEnded(payload.eraNumber(), game)) {
+            return;
+        }
+        var state = roundReadiness(payload.gameId());
+        saveRoundReadiness(state, state.ready(payload.eraNumber(), payload.roundNumber(), payload.playerId()));
+    }
+
+    void applyRoundClosed(ActionRoundClosedPayload payload) {
+        var game = lockGame(payload.gameId());
+        if (isSupersededOrGameEnded(payload.eraNumber(), game)) {
+            return;
+        }
+        var state = roundReadiness(payload.gameId());
+        if (game.actionMode() != RoundActionMode.SINGLE_SLOT) {
+            saveRoundReadiness(state, state.close(payload.eraNumber(), payload.roundNumber()));
+        }
+    }
+
+    void applyActorRoundPlan(RoundPlan plan) {
+        var game = lockGame(plan.gameId());
+        if (isSupersededOrGameEnded(plan.eraNumber(), game)) {
+            return;
+        }
+        // A receipt can precede its public opening or readiness. Its coordinate is immutable.
+        if (stores.roundPlans().savePlanIfAbsent(plan)) {
+            if (plan.card() != null) {
+                stores.playerGameStates()
+                        .findByGameIdAndPlayerId(plan.gameId(), plan.playerId())
+                        .ifPresent(state -> stores.playerGameStates()
+                                .save(state.withoutCard(plan.card().cardInstanceId())));
+            }
+            stores.gameProjections().save(game);
+        }
+    }
+
+    private void trimRoundFacts(UUID gameId, int eraNumber) {
+        stores.roundPlans().findReadiness(gameId).ifPresent(state -> {
+            var trimmed = state.forgetThroughEra(eraNumber);
+            if (trimmed.rounds().isEmpty()) {
+                stores.roundPlans().deleteReadiness(gameId);
+            } else if (!state.equals(trimmed)) {
+                stores.roundPlans().saveReadiness(trimmed);
+            }
+        });
+    }
+
+    private RoundReadiness roundReadiness(UUID gameId) {
+        return stores.roundPlans().findReadiness(gameId).orElseGet(() -> new RoundReadiness(gameId));
+    }
+
+    private void saveRoundReadiness(RoundReadiness before, RoundReadiness after) {
+        if (!before.equals(after)) {
+            stores.roundPlans().saveReadiness(after);
+            touchRevision(after.gameId());
+        }
     }
 
     void applyActionRoundStarted(ActionRoundStartedPayload payload, Instant occurredAt) {
@@ -570,7 +669,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         List.of(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
     }
 
     void applyDeclarationWindowOpened(DeclarationWindowOpenedPayload payload) {
@@ -649,20 +749,7 @@ class ProjectionEventApplier {
         stores.playerGameStates()
                 .findByGameIdAndPlayerId(payload.gameId(), payload.playerId())
                 .ifPresentOrElse(
-                        existing -> {
-                            var hand = existing.myHand().stream()
-                                    .filter(card -> !card.cardInstanceId().equals(payload.cardInstanceId()))
-                                    .toList();
-                            stores.playerGameStates()
-                                    .save(new PlayerGameState(
-                                            existing.gameId(),
-                                            existing.playerId(),
-                                            existing.myFaction(),
-                                            hand,
-                                            existing.pendingHandSelection(),
-                                            existing.jammedEraNumber(),
-                                            existing.jammedUntilRound()));
-                        },
+                        existing -> stores.playerGameStates().save(existing.withoutCard(payload.cardInstanceId())),
                         () -> log.warn(
                                 "CardPlayed for unknown player {} in game {} — skipping hand removal",
                                 payload.playerId(),
@@ -779,14 +866,24 @@ class ProjectionEventApplier {
 
     void applyRoundSummaryPublished(RoundSummaryPublishedPayload payload) {
         var existing = lockGame(payload.gameId());
-        if (isSupersededOrGameEnded(payload.eraNumber(), existing)
-                || isStaleRoundSummary(payload, existing.lastRoundSummary())) {
+        if (isSupersededOrGameEnded(payload.eraNumber(), existing)) {
             log.warn(
                     "RoundSummaryPublished for stale or ended era {} round {} in game {} — skipping",
                     payload.eraNumber(),
                     payload.roundNumber(),
                     payload.gameId());
             return;
+        }
+        var readiness = roundReadiness(payload.gameId());
+        var closed = existing.actionMode() == RoundActionMode.SINGLE_SLOT
+                ? readiness
+                : readiness.close(payload.eraNumber(), payload.roundNumber());
+        if (isStaleRoundSummary(payload, existing.lastRoundSummary())) {
+            saveRoundReadiness(readiness, closed);
+            return;
+        }
+        if (!closed.equals(readiness)) {
+            stores.roundPlans().saveReadiness(closed);
         }
         var summary = new LastRoundSummary(
                 payload.eraNumber(),
@@ -815,7 +912,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         existing.affectedEventIds(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
     }
 
     void applyScoresUpdated(ScoresUpdatedPayload payload) {
@@ -1393,7 +1491,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         payload.affectedEventIds() == null ? List.of() : payload.affectedEventIds(),
-                        existing.cascadedEventIds()));
+                        existing.cascadedEventIds(),
+                        existing.actionMode()));
     }
 
     void applyParadoxResolved(ParadoxResolvedPayload payload) {
@@ -1435,7 +1534,8 @@ class ProjectionEventApplier {
                         existing.revision(),
                         existing.lastUpdatedAt(),
                         stillPending.isEmpty() ? List.of() : existing.affectedEventIds(),
-                        cascadedPlus(existing.cascadedEventIds(), cascadedEventId)));
+                        cascadedPlus(existing.cascadedEventIds(), cascadedEventId),
+                        existing.actionMode()));
     }
 
     /** Appends the cascaded event unless none cascaded here or it is already recorded. */

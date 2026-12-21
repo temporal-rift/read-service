@@ -51,7 +51,7 @@ class InMemoryGameProjectionAdapter implements GameProjectionRepository {
 
     private static GameProjection anchor(UUID gameId) {
         return new GameProjection(
-                gameId, 0, Phase.LOBBY, List.of(), null, null, null, null, 0, null, List.of(), List.of());
+                gameId, 0, Phase.LOBBY, List.of(), null, null, null, null, 0, null, List.of(), List.of(), null);
     }
 
     private static GameProjection withFreshness(GameProjection incoming, long revision) {
@@ -67,6 +67,7 @@ class InMemoryGameProjectionAdapter implements GameProjectionRepository {
                 revision,
                 Instant.now(),
                 incoming.affectedEventIds(),
-                incoming.cascadedEventIds());
+                incoming.cascadedEventIds(),
+                incoming.actionMode());
     }
 }

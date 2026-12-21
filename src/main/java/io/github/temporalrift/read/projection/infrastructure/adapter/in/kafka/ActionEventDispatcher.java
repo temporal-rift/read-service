@@ -1,5 +1,6 @@
 package io.github.temporalrift.read.projection.infrastructure.adapter.in.kafka;
 
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundClosedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundPassedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundStartedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActivistDeclarationRecordedPayload;
@@ -16,6 +17,8 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Par
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ParadoxResolutionCardsOfferedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ParadoxResolutionPassedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PlayerJammedPayload;
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundActionModeSelectedPayload;
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundParticipantReadyPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionAvailabilityReportedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
@@ -24,7 +27,7 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Spe
  * The {@code action-event} slice of {@code game.events} that {@link ProjectionEventApplier} actually
  * projects. Every other {@code action-event}
  * message type falls through to the generated {@code Consumer}'s default no-op — {@code action-event}
- * carries timer-expiry/skip/close facts this projection has no read model for.
+ * carries timer-expiry and skip facts this projection has no read model for.
  */
 class ActionEventDispatcher implements Consumer {
 
@@ -42,6 +45,21 @@ class ActionEventDispatcher implements Consumer {
     @Override
     public void onDeclarationOptionsOffered(DeclarationOptionsOfferedPayload payload, EventHeaders headers) {
         applier.applyDeclarationOptionsOffered(payload);
+    }
+
+    @Override
+    public void onRoundActionModeSelected(RoundActionModeSelectedPayload payload, EventHeaders headers) {
+        applier.applyRoundMode(payload);
+    }
+
+    @Override
+    public void onRoundParticipantReady(RoundParticipantReadyPayload payload, EventHeaders headers) {
+        applier.applyRoundReady(payload);
+    }
+
+    @Override
+    public void onActionRoundClosed(ActionRoundClosedPayload payload, EventHeaders headers) {
+        applier.applyRoundClosed(payload);
     }
 
     @Override

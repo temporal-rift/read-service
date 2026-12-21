@@ -20,14 +20,15 @@ import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.read.simulation.domain.port.out.EventFence;
+import io.github.temporalrift.read.simulation.domain.port.out.EventFenceRepository;
+import io.github.temporalrift.read.simulation.domain.port.out.EventFenceRepository.PartitionOffset;
 
 /**
- * The source fence of a real simulation lane: the broker's end offset of every partition of both source topics when
+ * The source fence of a real simulation lane: the broker's end offset of every partition of the source topics when
  * the open context opened. A record below that offset was already in the log before the context opened, so it belongs
  * to an earlier context or to none, even if no consumer group had reached it yet.
  */
@@ -36,27 +37,22 @@ import io.github.temporalrift.read.simulation.domain.port.out.EventFence;
 @ConditionalOnProperty(name = "game.simulation.enabled", havingValue = "true")
 class KafkaEventFenceAdapter implements EventFence {
 
-    private static final List<String> TOPICS = List.of("game.events", "timeline.events");
+    private static final String ACTOR_ROUND_PLANS = "game.actor-round-plans";
+    private static final List<String> TOPICS = List.of("game.events", "timeline.events", ACTOR_ROUND_PLANS);
     private static final Duration BROKER_TIMEOUT = Duration.ofSeconds(10);
-    private static final String UPSERT_FENCE = """
-            INSERT INTO simulation_event_fence (topic, partition_number, next_offset)
-            VALUES (:topic, :partition, :nextOffset)
-            ON CONFLICT (topic, partition_number) DO UPDATE
-            SET next_offset = GREATEST(simulation_event_fence.next_offset, EXCLUDED.next_offset)
-            """;
-
-    private final JdbcClient jdbc;
+    private final EventFenceRepository repository;
     private final Supplier<Admin> adminFactory;
     private final AtomicReference<Map<TopicPartition, Long>> fence = new AtomicReference<>();
+
     private Admin admin;
 
     @Autowired
-    KafkaEventFenceAdapter(JdbcClient jdbc, KafkaAdmin kafkaAdmin) {
-        this(jdbc, () -> Admin.create(kafkaAdmin.getConfigurationProperties()));
+    KafkaEventFenceAdapter(EventFenceRepository repository, KafkaAdmin kafkaAdmin) {
+        this(repository, () -> Admin.create(kafkaAdmin.getConfigurationProperties()));
     }
 
-    KafkaEventFenceAdapter(JdbcClient jdbc, Supplier<Admin> adminFactory) {
-        this.jdbc = jdbc;
+    KafkaEventFenceAdapter(EventFenceRepository repository, Supplier<Admin> adminFactory) {
+        this.repository = repository;
         this.adminFactory = adminFactory;
     }
 
@@ -87,16 +83,20 @@ class KafkaEventFenceAdapter implements EventFence {
                 }
             }
             if (!request.isEmpty()) {
-                client.listOffsets(request)
+                var captured = client
+                        .listOffsets(request)
                         .all()
                         .get(BROKER_TIMEOUT.toSeconds(), TimeUnit.SECONDS)
-                        .forEach((partition, info) -> jdbc.sql(UPSERT_FENCE)
-                                .param("topic", partition.topic())
-                                .param("partition", partition.partition())
-                                .param("nextOffset", info.offset())
-                                .update());
+                        .entrySet()
+                        .stream()
+                        .map(entry -> new PartitionOffset(
+                                entry.getKey().topic(),
+                                entry.getKey().partition(),
+                                entry.getValue().offset()))
+                        .toList();
+                repository.advanceOffsets(captured);
             }
-            fence.set(load());
+            fence.set(null);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while recording the event fence", e);
@@ -120,12 +120,10 @@ class KafkaEventFenceAdapter implements EventFence {
 
     private Map<TopicPartition, Long> load() {
         var loaded = new HashMap<TopicPartition, Long>();
-        jdbc.sql("SELECT topic, partition_number, next_offset FROM simulation_event_fence")
-                .query((rs, row) -> Map.entry(
-                        new TopicPartition(rs.getString("topic"), rs.getInt("partition_number")),
-                        rs.getLong("next_offset")))
-                .list()
-                .forEach(entry -> loaded.put(entry.getKey(), entry.getValue()));
+        repository
+                .findOffsets()
+                .forEach(offset ->
+                        loaded.put(new TopicPartition(offset.topic(), offset.partition()), offset.nextOffset()));
         return Map.copyOf(loaded);
     }
 

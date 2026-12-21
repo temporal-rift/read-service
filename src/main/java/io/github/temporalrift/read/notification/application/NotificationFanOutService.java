@@ -52,6 +52,9 @@ class NotificationFanOutService implements FanOutNotificationUseCase {
             return;
         }
         var payload = policy.publicPayloadFor(eventType, rawPayload);
+        if (payload.isNull()) {
+            return;
+        }
         var notification = NotificationMessage.event(eventType, occurredAt, payload);
         var targetPlayerId = delivery == NotificationPolicy.Delivery.TARGETED ? uuid(payload, "playerId") : null;
         if (delivery == NotificationPolicy.Delivery.TARGETED && targetPlayerId == null) {
