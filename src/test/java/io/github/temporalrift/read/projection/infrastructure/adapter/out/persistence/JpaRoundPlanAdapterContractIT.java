@@ -12,6 +12,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.temporalrift.read.ReadServiceIntegrationTest;
 import io.github.temporalrift.read.contract.RoundPlanContract;
+import io.github.temporalrift.read.projection.domain.model.GameProjection;
+import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
 import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
@@ -92,6 +94,52 @@ class JpaRoundPlanAdapterContractIT extends RoundPlanContract {
                         .orElseThrow()
                         .actionMode())
                 .isEqualTo(RoundActionMode.TWO_SLOT);
+    }
+
+    @Test
+    void terminalJpaUpdateAndExplicitCleanupCommitTogether() {
+        var actor = UUID.randomUUID();
+        inTransaction(() -> {
+            port.saveReadiness(new RoundReadiness(gameId).ready(1, 1, actor));
+            port.savePlanIfAbsent(new RoundPlan(gameId, actor, 1, 1, UUID.randomUUID(), null, null, null));
+        });
+        inTransaction(() -> {
+            gameProjections.findByGameIdForUpdate(gameId);
+            gameProjections.save(
+                    new GameProjection(gameId, 1, Phase.GAME_ENDED).pinActionMode(RoundActionMode.TWO_SLOT));
+            port.deleteActorPlans(gameId);
+            port.deleteReadiness(gameId);
+        });
+        assertThat(inTransaction(() -> gameProjections.findByGameId(gameId))
+                        .orElseThrow()
+                        .phase())
+                .isEqualTo(Phase.GAME_ENDED);
+        assertThat(inTransaction(() -> port.findReadiness(gameId))).isEmpty();
+        assertThat(inTransaction(() -> port.findActorPlans(gameId, actor, 1))).isEmpty();
+    }
+
+    @Test
+    void eraJpaUpdateAndExplicitCleanupCommitTogether() {
+        var actor = UUID.randomUUID();
+        var next = new RoundPlan(gameId, actor, 2, 1, UUID.randomUUID(), null, null, null);
+        inTransaction(() -> {
+            port.saveReadiness(new RoundReadiness(gameId).ready(1, 1, actor));
+            port.savePlanIfAbsent(new RoundPlan(gameId, actor, 1, 1, UUID.randomUUID(), null, null, null));
+            port.savePlanIfAbsent(next);
+        });
+        inTransaction(() -> {
+            gameProjections.findByGameIdForUpdate(gameId);
+            gameProjections.save(new GameProjection(gameId, 1, Phase.ERA_END));
+            port.deleteActorPlansThroughEra(gameId, 1);
+            port.findReadiness(gameId).ifPresent(state -> port.deleteReadiness(gameId));
+        });
+        assertThat(inTransaction(() -> gameProjections.findByGameId(gameId))
+                        .orElseThrow()
+                        .phase())
+                .isEqualTo(Phase.ERA_END);
+        assertThat(inTransaction(() -> port.findReadiness(gameId))).isEmpty();
+        assertThat(inTransaction(() -> port.findActorPlans(gameId, actor, 1))).isEmpty();
+        assertThat(inTransaction(() -> port.findActorPlans(gameId, actor, 2))).containsExactly(next);
     }
 
     @Test

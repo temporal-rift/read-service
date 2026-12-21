@@ -37,7 +37,7 @@ class JpaRoundPlanAdapter implements RoundPlanRepository {
 
     @Override
     public void deleteReadiness(UUID gameId) {
-        readiness.deleteById(gameId);
+        readiness.deleteAllByIdInBatch(List.of(gameId));
     }
 
     @Override
@@ -59,11 +59,11 @@ class JpaRoundPlanAdapter implements RoundPlanRepository {
 
     @Override
     public void deleteActorPlansThroughEra(UUID gameId, int eraNumber) {
-        plans.deleteByGameIdAndEraNumberLessThanEqual(gameId, eraNumber);
+        plans.deleteThroughEra(gameId, eraNumber);
     }
 
     @Override
     public void deleteActorPlans(UUID gameId) {
-        plans.deleteByGameId(gameId);
+        plans.deleteAllForGame(gameId);
     }
 }
