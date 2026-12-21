@@ -44,14 +44,12 @@ class JpaRoundPlanAdapter implements RoundPlanRepository {
 
     @Override
     public boolean savePlanIfAbsent(RoundPlan plan) {
-        return plans.insertIfAbsent(
-                        UUID.randomUUID(),
-                        plan.gameId(),
-                        plan.playerId(),
-                        plan.eraNumber(),
-                        plan.roundNumber(),
-                        mapper.writeValueAsString(plan))
-                == 1;
+        if (plans.existsByGameIdAndPlayerIdAndEraNumberAndRoundNumber(
+                plan.gameId(), plan.playerId(), plan.eraNumber(), plan.roundNumber())) {
+            return false;
+        }
+        plans.save(new ActorRoundPlanEntity(UUID.randomUUID(), plan, mapper));
+        return true;
     }
 
     @Override

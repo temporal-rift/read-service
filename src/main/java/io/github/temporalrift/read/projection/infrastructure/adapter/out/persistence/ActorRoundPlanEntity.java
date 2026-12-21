@@ -1,5 +1,7 @@
 package io.github.temporalrift.read.projection.infrastructure.adapter.out.persistence;
 
+import java.util.UUID;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -26,6 +28,12 @@ class ActorRoundPlanEntity extends PlayerScopedBaseEntity {
     private String plan;
 
     protected ActorRoundPlanEntity() {}
+
+    ActorRoundPlanEntity(UUID id, RoundPlan receipt, ObjectMapper mapper) {
+        super(id, receipt.gameId(), receipt.playerId(), receipt.eraNumber());
+        roundNumber = receipt.roundNumber();
+        plan = mapper.writeValueAsString(receipt);
+    }
 
     RoundPlan toDomain(ObjectMapper mapper) {
         return mapper.readValue(plan, RoundPlan.class);
