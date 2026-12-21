@@ -3428,7 +3428,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_2)));
 
         applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
-                gameId, 2, 2, eraser, UUID.randomUUID(), UUID.randomUUID(), false, true, true));
+                gameId, 2, 2, eraser, UUID.randomUUID(), UUID.randomUUID(), false, null, true, true));
 
         then(blockedAnnihilations).should().saveIfAbsent(new BlockedAnnihilation(gameId, eraser, 2, 2));
     }
@@ -3436,9 +3436,9 @@ class ProjectionEventApplierTest {
     @Test
     void applyAnnihilationResolved_notBlocked_recordsNothing() {
         applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
-                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, true, null));
+                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, null, true, null));
         applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
-                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, true, false));
+                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, null, true, false));
 
         then(blockedAnnihilations).shouldHaveNoInteractions();
     }
@@ -3449,7 +3449,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 3, Phase.ERA_START)));
 
         applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
-                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), false, true, true));
+                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), false, null, true, true));
 
         then(blockedAnnihilations).shouldHaveNoInteractions();
     }
