@@ -2051,7 +2051,7 @@ class PlayerGameStateIT {
                         new ForesightRevealedEvent(
                                 firstEventId,
                                 "Collapse",
-                                List.of(new ForesightRevealedOutcome(outcomeId, "Falls", 60))),
+                                List.of(new ForesightRevealedOutcome(outcomeId, null, "Falls", 60))),
                         new ForesightRevealedEvent(secondEventId, "Rise", List.of())),
                 null);
         publish(GAME_EVENTS_TOPIC, "ForesightRevealed", gameId, reveal, revealEventId)

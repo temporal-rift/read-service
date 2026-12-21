@@ -74,7 +74,7 @@ class GameActiveEventConcurrencyIT {
                                 gameId,
                                 1,
                                 List.of(new EventsDrawnFutureEvent(
-                                        eventId, "Title", List.of(), CarryOverState.FRESH))));
+                                        eventId, null, null, null, "Title", List.of(), CarryOverState.FRESH))));
                     }));
 
             // Deterministic proof that this exact session is blocked on the newly-created anchor.
