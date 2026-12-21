@@ -30,6 +30,19 @@ public record PlayerGameState(
         this(gameId, playerId, myFaction, myHand, pendingHandSelection, null, null);
     }
 
+    public PlayerGameState withoutCard(UUID cardInstanceId) {
+        return new PlayerGameState(
+                gameId,
+                playerId,
+                myFaction,
+                myHand.stream()
+                        .filter(card -> !card.cardInstanceId().equals(cardInstanceId))
+                        .toList(),
+                pendingHandSelection,
+                jammedEraNumber,
+                jammedUntilRound);
+    }
+
     /**
      * Null once the current era no longer matches the jam's era or the current round has passed the jammed-until
      * round — no explicit clear event is needed, since this is recomputed from state the projection already tracks.

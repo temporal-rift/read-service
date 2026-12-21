@@ -71,6 +71,215 @@ class PlayerGameStateIT {
     ObjectMapper objectMapper;
 
     @Test
+    void twoSlotReceiptsRecoverOnlyForTheirActorInEitherTopicOrderAndNeverAfterClose() throws Exception {
+        var gameId = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var other = UUID.randomUUID();
+        var observer = UUID.randomUUID();
+        var firstPlan = UUID.randomUUID();
+        var secondPlan = UUID.randomUUID();
+        var target = UUID.randomUUID();
+        var cardInstance = UUID.randomUUID();
+        var otherCardInstance = UUID.randomUUID();
+        var card = Map.of(
+                "cardInstanceId",
+                cardInstance,
+                "cardType",
+                "PUSH",
+                "grade",
+                "I",
+                "targetEventId",
+                target,
+                "targetOutcomeId",
+                UUID.randomUUID());
+        var receipt = Map.of(
+                "gameId",
+                gameId,
+                "eraNumber",
+                1,
+                "roundNumber",
+                1,
+                "plan",
+                Map.of("playerId", actor, "planId", firstPlan, "card", card));
+        var actorReceiptId = UUID.randomUUID();
+        publish("game.actor-round-plans", "ActorRoundPlanLocked", gameId, receipt, actorReceiptId);
+        awaitProcessed(actorReceiptId, "projection.actor-round-plans");
+
+        publish(
+                GAME_EVENTS_TOPIC,
+                "GameStarted",
+                gameId,
+                Map.of(
+                        "gameId",
+                        gameId,
+                        "victory",
+                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "lobbyId",
+                        UUID.randomUUID(),
+                        "players",
+                        roster(actor, other, observer),
+                        "totalFactions",
+                        3,
+                        "deckSize",
+                        30));
+        publish(
+                GAME_EVENTS_TOPIC,
+                "RoundActionModeSelected",
+                gameId,
+                Map.of("gameId", gameId, "actionMode", "TWO_SLOT"));
+        publish(GAME_EVENTS_TOPIC, "EraStarted", gameId, eraStarted(gameId, 1, actor, other, observer));
+        for (var entry : Map.of(actor, cardInstance, other, otherCardInstance).entrySet()) {
+            publish(
+                    GAME_EVENTS_TOPIC,
+                    "HandSelected",
+                    gameId,
+                    Map.of(
+                            "gameId",
+                            gameId,
+                            "eraNumber",
+                            1,
+                            "playerId",
+                            entry.getKey(),
+                            "selectionOrigin",
+                            "PLAYER",
+                            "cards",
+                            List.of(Map.of("cardInstanceId", entry.getValue(), "cardType", "PUSH", "grade", "I"))));
+        }
+        publish(
+                GAME_EVENTS_TOPIC,
+                "ActionRoundStarted",
+                gameId,
+                Map.of(
+                        "gameId",
+                        gameId,
+                        "eraNumber",
+                        1,
+                        "roundNumber",
+                        1,
+                        "timerSeconds",
+                        60,
+                        "pendingPlayerIds",
+                        List.of(actor, other, observer)));
+        awaitPhase(gameId, "ACTION_ROUND_1");
+        var actorView = objectMapper.readTree(stateBody(gameId, actor));
+        assertThat(actorView.path("myHand").isEmpty()).isTrue();
+        assertThat(actorView.path("actionMode").asString()).isEqualTo("TWO_SLOT");
+        assertThat(actorView.path("myRoundPlan").path("planId").asString()).isEqualTo(firstPlan.toString());
+        assertThat(actorView
+                        .path("myRoundPlan")
+                        .path("card")
+                        .path("targetEventId")
+                        .asString())
+                .isEqualTo(target.toString());
+        assertThat(actorView.path("deadlines").path("actionRoundExpiresAt").isString())
+                .isTrue();
+        assertThat(stateBody(gameId, observer)).doesNotContain(target.toString(), firstPlan.toString());
+
+        for (var player : List.of(actor, other)) {
+            var eventId = UUID.randomUUID();
+            publish(
+                    GAME_EVENTS_TOPIC,
+                    "RoundParticipantReady",
+                    gameId,
+                    Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", player),
+                    eventId);
+            awaitProcessed(eventId, "projection.game-events");
+        }
+        var specialTarget = UUID.randomUUID();
+        var otherCard = new HashMap<>(card);
+        otherCard.put("cardInstanceId", otherCardInstance);
+        var otherReceipt = Map.of(
+                "gameId",
+                gameId,
+                "eraNumber",
+                1,
+                "roundNumber",
+                1,
+                "plan",
+                Map.of(
+                        "playerId",
+                        other,
+                        "planId",
+                        secondPlan,
+                        "card",
+                        otherCard,
+                        "special",
+                        Map.of("specialAction", "REWEAVE", "targetEventId", specialTarget)));
+        assertThat(objectMapper
+                        .readTree(stateBody(gameId, other))
+                        .path("myRoundPlan")
+                        .path("cardAvailable")
+                        .asBoolean())
+                .isFalse();
+        var otherReceiptId = UUID.randomUUID();
+        publish("game.actor-round-plans", "ActorRoundPlanLocked", gameId, otherReceipt, otherReceiptId);
+        awaitProcessed(otherReceiptId, "projection.actor-round-plans");
+        assertThat(stateBody(gameId, other)).contains(secondPlan.toString(), specialTarget.toString());
+        assertThat(objectMapper
+                        .readTree(stateBody(gameId, other))
+                        .path("myHand")
+                        .isEmpty())
+                .isTrue();
+        var observerView = stateBody(gameId, observer);
+        assertThat(objectMapper.readTree(observerView).path("readyPlayerIds"))
+                .containsExactlyInAnyOrder(objectMapper.valueToTree(actor), objectMapper.valueToTree(other));
+        assertThat(observerView)
+                .doesNotContain(
+                        target.toString(), specialTarget.toString(), firstPlan.toString(), secondPlan.toString());
+
+        var closeId = UUID.randomUUID();
+        publish(
+                GAME_EVENTS_TOPIC,
+                "ActionRoundClosed",
+                gameId,
+                Map.of(
+                        "gameId",
+                        gameId,
+                        "eraNumber",
+                        1,
+                        "roundNumber",
+                        1,
+                        "closedReason",
+                        "ALL_SUBMITTED",
+                        "totalActions",
+                        2),
+                closeId);
+        awaitProcessed(closeId, "projection.game-events");
+        var lateId = UUID.randomUUID();
+        publish("game.actor-round-plans", "ActorRoundPlanLocked", gameId, receipt, lateId);
+        awaitProcessed(lateId, "projection.actor-round-plans");
+        assertThat(stateBody(gameId, actor)).doesNotContain(firstPlan.toString(), target.toString());
+        publish(
+                GAME_EVENTS_TOPIC,
+                "ActionRoundStarted",
+                gameId,
+                Map.of(
+                        "gameId",
+                        gameId,
+                        "eraNumber",
+                        1,
+                        "roundNumber",
+                        2,
+                        "timerSeconds",
+                        60,
+                        "pendingPlayerIds",
+                        List.of(actor, other, observer)));
+        awaitPhase(gameId, "ACTION_ROUND_2");
+        var staleReadyId = UUID.randomUUID();
+        publish(
+                GAME_EVENTS_TOPIC,
+                "RoundParticipantReady",
+                gameId,
+                Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", actor),
+                staleReadyId);
+        awaitProcessed(staleReadyId, "projection.game-events");
+        var nextView = stateBody(gameId, actor);
+        assertThat(nextView).doesNotContain(firstPlan.toString(), target.toString());
+        assertThat(objectMapper.readTree(nextView).path("readyPlayerIds").isEmpty())
+                .isTrue();
+    }
+
+    @Test
     void roundSummaryPublished_replacesTheSharedLastRoundSummaryWithoutExposingPrivateActionDetails() throws Exception {
         var gameId = UUID.randomUUID();
         var player1 = UUID.randomUUID();

@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 import io.github.temporalrift.read.simulation.domain.port.out.EventFence;
 
 /**
- * The source fence of a real simulation lane: the broker's end offset of every partition of both source topics when
+ * The source fence of a real simulation lane: the broker's end offset of every partition of the source topics when
  * the open context opened. A record below that offset was already in the log before the context opened, so it belongs
  * to an earlier context or to none, even if no consumer group had reached it yet.
  */
@@ -36,7 +36,7 @@ import io.github.temporalrift.read.simulation.domain.port.out.EventFence;
 @ConditionalOnProperty(name = "game.simulation.enabled", havingValue = "true")
 class KafkaEventFenceAdapter implements EventFence {
 
-    private static final List<String> TOPICS = List.of("game.events", "timeline.events");
+    private static final List<String> TOPICS = List.of("game.events", "timeline.events", "game.actor-round-plans");
     private static final Duration BROKER_TIMEOUT = Duration.ofSeconds(10);
     private static final String UPSERT_FENCE = """
             INSERT INTO simulation_event_fence (topic, partition_number, next_offset)

@@ -157,6 +157,7 @@ import io.github.temporalrift.read.projection.domain.port.out.ResolutionCardOffe
 import io.github.temporalrift.read.projection.domain.port.out.RevealedHandCardIntelRepository;
 import io.github.temporalrift.read.projection.domain.port.out.RevealedInfluenceIntelRepository;
 import io.github.temporalrift.read.projection.domain.port.out.RevealedProbabilityIntelRepository;
+import io.github.temporalrift.read.projection.domain.port.out.RoundPlanRepository;
 import io.github.temporalrift.read.projection.domain.port.out.SpecialAvailabilityRepository;
 import io.github.temporalrift.read.projection.domain.port.out.TerminalResultRepository;
 
@@ -226,6 +227,9 @@ class ProjectionEventApplierTest {
     @Mock
     BlockedAnnihilationRepository blockedAnnihilations;
 
+    @Mock
+    RoundPlanRepository roundPlans;
+
     private ProjectionEventApplier applier;
 
     private final UUID gameId = UUID.randomUUID();
@@ -256,7 +260,8 @@ class ProjectionEventApplierTest {
                 terminalResults,
                 specialAvailabilities,
                 victoryRules,
-                blockedAnnihilations));
+                blockedAnnihilations,
+                roundPlans));
     }
 
     private SpecialActionAvailabilityReportedPayload availabilityFact(UUID playerId, int eraNumber, int roundNumber) {

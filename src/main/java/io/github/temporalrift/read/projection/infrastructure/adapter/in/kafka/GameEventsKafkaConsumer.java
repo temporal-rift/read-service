@@ -59,6 +59,8 @@ class GameEventsKafkaConsumer {
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DECLARATION_WINDOW_OPENED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .DECLARATION_OPTIONS_OFFERED_EVENT_TYPE,
+            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ROUND_ACTION_MODE_SELECTED_EVENT_TYPE,
+            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ROUND_PARTICIPANT_READY_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ACTION_ROUND_STARTED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .SPECIAL_ACTION_AVAILABILITY_REPORTED_EVENT_TYPE,
@@ -106,6 +108,8 @@ class GameEventsKafkaConsumer {
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DECLARATION_WINDOW_OPENED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .DECLARATION_OPTIONS_OFFERED_EVENT_TYPE,
+            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ROUND_ACTION_MODE_SELECTED_EVENT_TYPE,
+            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ROUND_PARTICIPANT_READY_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ACTION_ROUND_STARTED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .SPECIAL_ACTION_AVAILABILITY_REPORTED_EVENT_TYPE,
@@ -117,6 +121,7 @@ class GameEventsKafkaConsumer {
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .PARADOX_RESOLUTION_CARD_PLAYED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SPECIAL_ACTION_PLAYED_EVENT_TYPE,
+            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ACTION_ROUND_CLOSED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ROUND_SUMMARY_PUBLISHED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PLAYER_JAMMED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.INFLUENCE_TRACED_EVENT_TYPE,

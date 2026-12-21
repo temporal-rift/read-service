@@ -24,6 +24,8 @@ class JpaProjectionGameplayState implements GameplayState {
             "game_active_event_outcome",
             "player_game_state_hand_card",
             "player_game_state_pending_hand_card",
+            "actor_round_plan",
+            "game_round_readiness",
             "declaration_offer",
             "declaration_window",
             "foresight_preview",
@@ -52,7 +54,9 @@ class JpaProjectionGameplayState implements GameplayState {
 
     // Child tables hold no row without their parent, so the parents are enough to tell whether anything is held.
     private static final String ANY_ROW = """
-            SELECT EXISTS (SELECT 1 FROM declaration_offer)
+            SELECT EXISTS (SELECT 1 FROM actor_round_plan)
+                OR EXISTS (SELECT 1 FROM game_round_readiness)
+                OR EXISTS (SELECT 1 FROM declaration_offer)
                 OR EXISTS (SELECT 1 FROM declaration_window)
                 OR EXISTS (SELECT 1 FROM foresight_preview)
                 OR EXISTS (SELECT 1 FROM game_active_event)

@@ -21,6 +21,7 @@ import io.github.temporalrift.read.projection.domain.port.out.ResolutionCardOffe
 import io.github.temporalrift.read.projection.domain.port.out.RevealedHandCardIntelRepository;
 import io.github.temporalrift.read.projection.domain.port.out.RevealedInfluenceIntelRepository;
 import io.github.temporalrift.read.projection.domain.port.out.RevealedProbabilityIntelRepository;
+import io.github.temporalrift.read.projection.domain.port.out.RoundPlanRepository;
 import io.github.temporalrift.read.projection.domain.port.out.SpecialAvailabilityRepository;
 import io.github.temporalrift.read.projection.domain.port.out.TerminalResultRepository;
 
@@ -51,4 +52,5 @@ public record ProjectionRepositories(
         TerminalResultRepository terminalResults,
         SpecialAvailabilityRepository specialAvailabilities,
         GameVictoryRulesRepository victoryRules,
-        BlockedAnnihilationRepository blockedAnnihilations) {}
+        BlockedAnnihilationRepository blockedAnnihilations,
+        RoundPlanRepository roundPlans) {}

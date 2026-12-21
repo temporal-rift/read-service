@@ -41,6 +41,7 @@ import io.github.temporalrift.read.projection.domain.model.PlayerGameState;
 import io.github.temporalrift.read.projection.domain.model.PlayerNotInGameException;
 import io.github.temporalrift.read.projection.domain.model.PlayerSubmission;
 import io.github.temporalrift.read.projection.domain.model.PublicBand;
+import io.github.temporalrift.read.projection.domain.model.PublicDeclaration;
 import io.github.temporalrift.read.projection.domain.model.ResolutionCardOffer;
 import io.github.temporalrift.read.projection.domain.model.RevealedHandCard;
 import io.github.temporalrift.read.projection.domain.model.RevealedHandCardIntel;
@@ -48,6 +49,8 @@ import io.github.temporalrift.read.projection.domain.model.RevealedInfluenceInte
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityIntel;
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityOutcome;
 import io.github.temporalrift.read.projection.domain.model.RoundActionSummary;
+import io.github.temporalrift.read.projection.domain.model.RoundPlan;
+import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
@@ -71,6 +74,7 @@ import io.github.temporalrift.read.projection.domain.port.out.ResolutionCardOffe
 import io.github.temporalrift.read.projection.domain.port.out.RevealedHandCardIntelRepository;
 import io.github.temporalrift.read.projection.domain.port.out.RevealedInfluenceIntelRepository;
 import io.github.temporalrift.read.projection.domain.port.out.RevealedProbabilityIntelRepository;
+import io.github.temporalrift.read.projection.domain.port.out.RoundPlanRepository;
 import io.github.temporalrift.read.projection.domain.port.out.SpecialAvailabilityRepository;
 import io.github.temporalrift.read.projection.domain.port.out.TerminalResultRepository;
 
@@ -140,6 +144,9 @@ class GetPlayerGameStateQueryHandlerTest {
     @Mock
     BlockedAnnihilationRepository blockedAnnihilations;
 
+    @Mock
+    RoundPlanRepository roundPlans;
+
     private GetPlayerGameStateQueryHandler handler;
 
     private final UUID gameId = UUID.randomUUID();
@@ -147,28 +154,31 @@ class GetPlayerGameStateQueryHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new GetPlayerGameStateQueryHandler(new ProjectionRepositories(
-                gameProjections,
-                gamePlayers,
-                gameActiveEvents,
-                playerGameStates,
-                revealedProbabilityIntel,
-                revealedInfluenceIntel,
-                revealedHandCardIntel,
-                foresightPreviews,
-                gameChains,
-                publicBands,
-                publicDeclarations,
-                exposeFacts,
-                playerSubmissions,
-                declarationWindows,
-                declarationOffers,
-                resolutionCardOffers,
-                detectedParadoxes,
-                terminalResults,
-                specialAvailabilities,
-                victoryRules,
-                blockedAnnihilations));
+        handler = new GetPlayerGameStateQueryHandler(
+                new ProjectionRepositories(
+                        gameProjections,
+                        gamePlayers,
+                        gameActiveEvents,
+                        playerGameStates,
+                        revealedProbabilityIntel,
+                        revealedInfluenceIntel,
+                        revealedHandCardIntel,
+                        foresightPreviews,
+                        gameChains,
+                        publicBands,
+                        publicDeclarations,
+                        exposeFacts,
+                        playerSubmissions,
+                        declarationWindows,
+                        declarationOffers,
+                        resolutionCardOffers,
+                        detectedParadoxes,
+                        terminalResults,
+                        specialAvailabilities,
+                        victoryRules,
+                        blockedAnnihilations,
+                        roundPlans),
+                5);
     }
 
     private static SpecialAvailabilityReport availability(UUID gameId, UUID playerId, int eraNumber, int roundNumber) {
@@ -190,6 +200,85 @@ class GetPlayerGameStateQueryHandlerTest {
                 .willReturn(Optional.of(new GameProjection(
                         gameId, eraNumber, phase, List.of(), null, roundNumber, null, null, 0, null)));
         given(gamePlayers.findByGameId(gameId)).willReturn(List.of(new GamePlayer(playerId, 0, true, null)));
+    }
+
+    @Test
+    void twoSlotFixedDeclarationUsesOnlySpecialSlot() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
+        given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
+                .willReturn(Optional.of(new PlayerGameState(
+                        gameId,
+                        playerId,
+                        "ACTIVISTS",
+                        List.of(new HandCard(UUID.randomUUID(), "PUSH")),
+                        null,
+                        null,
+                        null)));
+        given(roundPlans.findReadiness(gameId))
+                .willReturn(Optional.of(new RoundReadiness(gameId).pin(RoundReadiness.Mode.TWO_SLOT)));
+        var declaration = new PublicDeclaration(gameId, 1, playerId, "RALLY", UUID.randomUUID(), UUID.randomUUID());
+        given(publicDeclarations.findByGameIdAndEraNumber(gameId, 1)).willReturn(List.of(declaration));
+        given(specialAvailabilities.findByGameIdAndPlayerId(gameId, playerId))
+                .willReturn(Optional.of(availability(gameId, playerId, 1, 1)));
+
+        var view = handler.get(gameId, playerId);
+
+        assertThat(view.myRoundPlan().cardAvailable()).isTrue();
+        assertThat(view.myRoundPlan().specialAvailable()).isFalse();
+        assertThat(view.myRoundPlan().declaration())
+                .isEqualTo(
+                        new RoundPlan.Declaration("RALLY", declaration.targetEventId(), declaration.targetOutcomeId()));
+        assertThat(view.readyPlayerIds()).isEmpty();
+        assertThat(view.actionRoundProgress()).isNull();
+    }
+
+    @Test
+    void twoSlotJamBlocksSpecialButAllowsCard() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_2, 1, 2);
+        given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
+                .willReturn(Optional.of(new PlayerGameState(
+                        gameId, playerId, "WEAVERS", List.of(new HandCard(UUID.randomUUID(), "PUSH")), null, 1, 2)));
+        given(roundPlans.findReadiness(gameId))
+                .willReturn(Optional.of(new RoundReadiness(gameId).pin(RoundReadiness.Mode.TWO_SLOT)));
+        given(specialAvailabilities.findByGameIdAndPlayerId(gameId, playerId))
+                .willReturn(Optional.of(availability(gameId, playerId, 1, 2)));
+        var plan = handler.get(gameId, playerId).myRoundPlan();
+        assertThat(plan.cardAvailable()).isTrue();
+        assertThat(plan.specialAvailable()).isFalse();
+        assertThat(plan.declaration()).isNull();
+    }
+
+    @Test
+    void twoSlotReadyWithoutPrivateReceiptLocksBothSlotsUntilReceiptArrives() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_2, 1, 2);
+        given(roundPlans.findReadiness(gameId))
+                .willReturn(Optional.of(new RoundReadiness(gameId)
+                        .pin(RoundReadiness.Mode.TWO_SLOT)
+                        .ready(1, 2, playerId)));
+        var view = handler.get(gameId, playerId);
+        assertThat(view.myRoundPlan()).isEqualTo(new RoundPlan.View(false, false, null, null, null, null));
+        assertThat(view.readyPlayerIds()).containsExactly(playerId);
+    }
+
+    @Test
+    void twoSlotCardEligibilityUsesPlayableCardsAndNeverAClosedRound() {
+        givenParticipantInPhase(Phase.ACTION_ROUND_3, 5, 3);
+        given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
+                .willReturn(Optional.of(new PlayerGameState(
+                        gameId,
+                        playerId,
+                        "WEAVERS",
+                        List.of(
+                                new HandCard(UUID.randomUUID(), "STALL"),
+                                new HandCard(UUID.randomUUID(), "SCAN"),
+                                new HandCard(UUID.randomUUID(), "STABILIZE")))));
+        var readiness = new RoundReadiness(gameId).pin(RoundReadiness.Mode.TWO_SLOT);
+        given(roundPlans.findReadiness(gameId)).willReturn(Optional.of(readiness), Optional.of(readiness.close(5, 3)));
+        assertThat(handler.get(gameId, playerId).myRoundPlan().cardAvailable()).isFalse();
+        var closed = handler.get(gameId, playerId);
+        assertThat(closed.myRoundPlan()).isNull();
+        assertThat(closed.readyPlayerIds()).isNull();
+        assertThat(closed.actionRoundExpiresAt()).isNull();
     }
 
     @Test

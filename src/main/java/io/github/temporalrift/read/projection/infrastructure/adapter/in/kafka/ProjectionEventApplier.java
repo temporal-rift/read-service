@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundClosedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundPassedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundStartedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActivistDeclarationRecordedPayload;
@@ -25,6 +27,8 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Par
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ParadoxResolutionCardsOfferedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ParadoxResolutionPassedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PlayerJammedPayload;
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundActionModeSelectedPayload;
+import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundParticipantReadyPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionAvailabilityReportedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
@@ -97,6 +101,8 @@ import io.github.temporalrift.read.projection.domain.model.RevealedInfluenceInte
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityIntel;
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityOutcome;
 import io.github.temporalrift.read.projection.domain.model.RoundActionSummary;
+import io.github.temporalrift.read.projection.domain.model.RoundPlan;
+import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
@@ -301,7 +307,14 @@ class ProjectionEventApplier {
             return;
         }
         var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
+        var spent =
+                stores.roundPlans().findActorPlans(payload.gameId(), payload.playerId(), payload.eraNumber()).stream()
+                        .map(RoundPlan::card)
+                        .filter(Objects::nonNull)
+                        .map(RoundPlan.Card::cardInstanceId)
+                        .collect(Collectors.toSet());
         var hand = payload.cards().stream()
+                .filter(card -> !spent.contains(card.cardInstanceId()))
                 .map(card -> new HandCard(
                         card.cardInstanceId(),
                         card.cardType().name(),
@@ -396,6 +409,7 @@ class ProjectionEventApplier {
         stores.publicDeclarations().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.exposeFacts().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.playerSubmissions().deleteByGameIdAndEraNumber(gameId, eraNumber);
+        stores.roundPlans().deleteActorPlans(gameId, eraNumber);
         stores.blockedAnnihilations().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationWindows().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationOffers().deleteByGameIdAndEraNumber(gameId, eraNumber);
@@ -453,6 +467,7 @@ class ProjectionEventApplier {
         stores.publicDeclarations().deleteByGameId(payload.gameId());
         stores.exposeFacts().deleteByGameId(payload.gameId());
         stores.playerSubmissions().deleteByGameId(payload.gameId());
+        stores.roundPlans().deleteActorPlans(payload.gameId());
         stores.blockedAnnihilations().deleteByGameId(payload.gameId());
         stores.declarationWindows().deleteByGameId(payload.gameId());
         stores.declarationOffers().deleteByGameId(payload.gameId());
@@ -533,6 +548,65 @@ class ProjectionEventApplier {
             return;
         }
         stores.specialAvailabilities().save(report);
+    }
+
+    void applyRoundMode(RoundActionModeSelectedPayload payload) {
+        var game = lockGame(payload.gameId());
+        if (game.phase() == Phase.GAME_ENDED) {
+            return;
+        }
+        var state = roundReadiness(payload.gameId());
+        saveRoundReadiness(
+                state,
+                state.pin(RoundReadiness.Mode.valueOf(payload.actionMode().name())));
+    }
+
+    void applyRoundReady(RoundParticipantReadyPayload payload) {
+        var game = lockGame(payload.gameId());
+        if (isSupersededOrGameEnded(payload.eraNumber(), game)) {
+            return;
+        }
+        var state = roundReadiness(payload.gameId());
+        saveRoundReadiness(state, state.ready(payload.eraNumber(), payload.roundNumber(), payload.playerId()));
+    }
+
+    void applyRoundClosed(ActionRoundClosedPayload payload) {
+        var game = lockGame(payload.gameId());
+        if (isSupersededOrGameEnded(payload.eraNumber(), game)) {
+            return;
+        }
+        var state = roundReadiness(payload.gameId());
+        if (state.mode() != RoundReadiness.Mode.SINGLE_SLOT) {
+            saveRoundReadiness(state, state.close(payload.eraNumber(), payload.roundNumber()));
+        }
+    }
+
+    void applyActorRoundPlan(RoundPlan plan) {
+        var game = lockGame(plan.gameId());
+        if (isSupersededOrGameEnded(plan.eraNumber(), game)) {
+            return;
+        }
+        // A receipt can precede its public opening or readiness. Its coordinate is immutable.
+        if (stores.roundPlans().savePlanIfAbsent(plan)) {
+            if (plan.card() != null) {
+                stores.playerGameStates()
+                        .findByGameIdAndPlayerId(plan.gameId(), plan.playerId())
+                        .ifPresent(state -> stores.playerGameStates()
+                                .save(state.withoutCard(plan.card().cardInstanceId())));
+            }
+            stores.gameProjections().save(game);
+        }
+    }
+
+    private RoundReadiness roundReadiness(UUID gameId) {
+        return stores.roundPlans().findReadiness(gameId).orElseGet(() -> new RoundReadiness(gameId));
+    }
+
+    private void saveRoundReadiness(RoundReadiness before, RoundReadiness after) {
+        if (before != after) {
+            stores.roundPlans().saveReadiness(after);
+            touchRevision(after.gameId());
+        }
     }
 
     void applyActionRoundStarted(ActionRoundStartedPayload payload, Instant occurredAt) {
@@ -649,20 +723,7 @@ class ProjectionEventApplier {
         stores.playerGameStates()
                 .findByGameIdAndPlayerId(payload.gameId(), payload.playerId())
                 .ifPresentOrElse(
-                        existing -> {
-                            var hand = existing.myHand().stream()
-                                    .filter(card -> !card.cardInstanceId().equals(payload.cardInstanceId()))
-                                    .toList();
-                            stores.playerGameStates()
-                                    .save(new PlayerGameState(
-                                            existing.gameId(),
-                                            existing.playerId(),
-                                            existing.myFaction(),
-                                            hand,
-                                            existing.pendingHandSelection(),
-                                            existing.jammedEraNumber(),
-                                            existing.jammedUntilRound()));
-                        },
+                        existing -> stores.playerGameStates().save(existing.withoutCard(payload.cardInstanceId())),
                         () -> log.warn(
                                 "CardPlayed for unknown player {} in game {} — skipping hand removal",
                                 payload.playerId(),
@@ -787,6 +848,13 @@ class ProjectionEventApplier {
                     payload.roundNumber(),
                     payload.gameId());
             return;
+        }
+        var readiness = roundReadiness(payload.gameId());
+        if (readiness.mode() != RoundReadiness.Mode.SINGLE_SLOT) {
+            var closed = readiness.close(payload.eraNumber(), payload.roundNumber());
+            if (closed != readiness) {
+                stores.roundPlans().saveReadiness(closed);
+            }
         }
         var summary = new LastRoundSummary(
                 payload.eraNumber(),

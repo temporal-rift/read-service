@@ -15,6 +15,22 @@ class NotificationPolicyTest {
     private final NotificationPolicy policy = new NotificationPolicy();
 
     @Test
+    void roundReadinessContainsOnlyThePublicCoordinateAndActor() {
+        var gameId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        var payload = objectMapper.readTree("""
+                {"gameId":"%s","playerId":"%s","eraNumber":1,"roundNumber":2,
+                 "card":{"targetPlayerId":"private"},"special":{"targetOutcomeId":"private"}}
+                """.formatted(gameId, playerId));
+        assertThat(policy.deliveryFor("RoundParticipantReady")).isEqualTo(NotificationPolicy.Delivery.BROADCAST);
+        assertThat(policy.deliveryFor("ActorRoundPlanLocked")).isEqualTo(NotificationPolicy.Delivery.NEVER);
+        var publicPayload = policy.publicPayloadFor("RoundParticipantReady", payload);
+        assertThat(publicPayload).isEqualTo(objectMapper.readTree("""
+                {"gameId":"%s","playerId":"%s","eraNumber":1,"roundNumber":2}
+                """.formatted(gameId, playerId)));
+    }
+
+    @Test
     void classifiesPublicTargetedPrivateAndUnknownEventsExplicitly() {
         assertThat(policy.deliveryFor("ParadoxCascaded")).isEqualTo(NotificationPolicy.Delivery.BROADCAST);
         assertThat(policy.deliveryFor("BandedProbabilityPublished")).isEqualTo(NotificationPolicy.Delivery.NEVER);

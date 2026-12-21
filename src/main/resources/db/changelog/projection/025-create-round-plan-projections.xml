@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+  <changeSet id="create-round-plan-projections" author="read-service">
+    <createTable tableName="game_round_readiness">
+      <column name="game_id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+      <column name="state" type="JSONB"><constraints nullable="false"/></column>
+    </createTable>
+    <createTable tableName="actor_round_plan">
+      <column name="id" type="UUID"><constraints primaryKey="true" nullable="false"/></column>
+      <column name="game_id" type="UUID"><constraints nullable="false"/></column>
+      <column name="player_id" type="UUID"><constraints nullable="false"/></column>
+      <column name="era_number" type="INT"><constraints nullable="false"/></column>
+      <column name="round_number" type="INT"><constraints nullable="false"/></column>
+      <column name="plan" type="JSONB"><constraints nullable="false"/></column>
+    </createTable>
+    <addUniqueConstraint tableName="actor_round_plan" columnNames="game_id, player_id, era_number, round_number" constraintName="uq_actor_round_plan"/>
+  </changeSet>
+</databaseChangeLog>

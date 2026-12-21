@@ -15,6 +15,8 @@ import io.github.temporalrift.read.shared.inmemory.InMemoryDatabase;
 class InMemoryProjectionGameplayState implements GameplayState {
 
     static final List<String> TABLES = List.of(
+            "actor_round_plan",
+            "game_round_readiness",
             "declaration_offer",
             "declaration_window",
             "detected_paradox",

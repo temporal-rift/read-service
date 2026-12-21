@@ -11,6 +11,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 public final class NotificationPolicy {
 
+    private static final String GAME_ID_FIELD = "gameId";
+    private static final String ERA_NUMBER_FIELD = "eraNumber";
     private static final String PLAYER_ID_FIELD = "playerId";
     private static final String UPDATES_FIELD = "updates";
     private static final String FACTION_FIELD = "faction";
@@ -61,6 +63,8 @@ public final class NotificationPolicy {
             "EraStarted",
             "EventsDrawn",
             "ActionRoundStarted",
+            "RoundActionModeSelected",
+            "RoundParticipantReady",
             "ActivistDeclarationRecorded",
             "ExposeSignatureRevealed",
             "ExposeBehaviorChanged",
@@ -119,6 +123,14 @@ public final class NotificationPolicy {
         }
         var publicPayload = objectPayload.deepCopy();
         identityFieldsToRedact(eventType).forEach(publicPayload::remove);
+        if ("RoundParticipantReady".equals(eventType)) {
+            publicPayload.retain(GAME_ID_FIELD, ERA_NUMBER_FIELD, "roundNumber", PLAYER_ID_FIELD);
+            removeContainers(publicPayload, GAME_ID_FIELD, ERA_NUMBER_FIELD, "roundNumber", PLAYER_ID_FIELD);
+        }
+        if ("RoundActionModeSelected".equals(eventType)) {
+            publicPayload.retain(GAME_ID_FIELD, "actionMode");
+            removeContainers(publicPayload, GAME_ID_FIELD, "actionMode");
+        }
         if ("ParadoxCascaded".equals(eventType)) {
             publicPayload.remove(CARRY_FORWARD_PROBABILITY_STATE_FIELD);
         }
@@ -126,8 +138,8 @@ public final class NotificationPolicy {
     }
 
     private static ObjectNode publicStandings(ObjectNode payload) {
-        payload.retain("gameId", "eraNumber", STANDINGS_FIELD);
-        removeContainers(payload, "gameId", "eraNumber");
+        payload.retain(GAME_ID_FIELD, ERA_NUMBER_FIELD, STANDINGS_FIELD);
+        removeContainers(payload, GAME_ID_FIELD, ERA_NUMBER_FIELD);
         if (payload.get(STANDINGS_FIELD) instanceof ArrayNode standings) {
             for (var index = 0; index < standings.size(); index++) {
                 if (standings.get(index) instanceof ObjectNode standing) {

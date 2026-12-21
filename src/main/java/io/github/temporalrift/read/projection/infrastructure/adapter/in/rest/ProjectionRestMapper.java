@@ -27,12 +27,17 @@ import io.github.temporalrift.read.projection.domain.model.RevealedHandCardIntel
 import io.github.temporalrift.read.projection.domain.model.RevealedInfluenceIntel;
 import io.github.temporalrift.read.projection.domain.model.RevealedIntelEntry;
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityIntel;
+import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ActionFamily;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ActionSummary;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ActiveEvent;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ActivistDeclarationMode;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ActorRoundPlan;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ActorRoundPlanCard;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ActorRoundPlanDeclaration;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ActorRoundPlanSpecial;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.CardCategory;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.CardGrade;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.CardType;
@@ -69,6 +74,7 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.RevealedHandCard;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.RevealedIntel;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.RevealedProbabilityOutcome;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.RoundSlotTarget;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.RoundSummary;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.SpecialAction;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.SpecialActionAvailability;
@@ -107,6 +113,14 @@ final class ProjectionRestMapper {
                         .map(ProjectionRestMapper::toPlayerInGame)
                         .toList());
         response.setVictory(toVictoryRules(result.victory()));
+        response.setActionMode(
+                result.actionMode() == null
+                        ? null
+                        : PlayerGameStateResponse.ActionModeEnum.valueOf(
+                                result.actionMode().name()));
+        response.setMyRoundPlan(result.myRoundPlan() == null ? null : toRoundPlan(result.myRoundPlan()));
+        response.setReadyPlayerIds(
+                result.readyPlayerIds() == null ? null : new LinkedHashSet<>(result.readyPlayerIds()));
         response.setMyFaction(toFaction(result.myFaction()));
         response.setMySpecialActions(toSpecialActions(result.myFaction()));
         response.setMyJammedUntilRound(result.myJammedUntilRound());
@@ -171,6 +185,46 @@ final class ProjectionRestMapper {
                                 .toList()));
         // Budgets and objective progress stay absent: no owner fact supplies them (see use-case docs).
         response.setResult(toGameResult(result.terminalResult()));
+        return response;
+    }
+
+    private static ActorRoundPlan toRoundPlan(RoundPlan.View view) {
+        var response = new ActorRoundPlan(view.cardAvailable(), view.specialAvailable());
+        response.setPlanId(view.planId());
+        response.setCard(view.card() == null ? null : toRoundPlanCard(view.card()));
+        var special = view.special();
+        if (special != null) {
+            response.setSpecial(new ActorRoundPlanSpecial(SpecialAction.valueOf(special.specialAction()))
+                    .targetEventId(special.targetEventId())
+                    .targetOutcomeId(special.targetOutcomeId())
+                    .targetPlayerId(special.targetPlayerId()));
+        }
+        var declaration = view.declaration();
+        if (declaration != null) {
+            response.setDeclaration(new ActorRoundPlanDeclaration(
+                    ActorRoundPlanDeclaration.ModeEnum.valueOf(declaration.mode()),
+                    declaration.targetEventId(),
+                    declaration.targetOutcomeId()));
+        }
+        return response;
+    }
+
+    private static ActorRoundPlanCard toRoundPlanCard(RoundPlan.Card card) {
+        var response = new ActorRoundPlanCard(card.cardInstanceId());
+        response.setTargetEventId(card.targetEventId());
+        response.setSourceOutcomeId(card.sourceOutcomeId());
+        response.setTargetOutcomeId(card.targetOutcomeId());
+        response.setTargetPlayerId(card.targetPlayerId());
+        response.setTargetEventIds(card.targetEventIds() == null ? null : new LinkedHashSet<>(card.targetEventIds()));
+        response.setNullifyTargets(
+                card.nullifyTargets() == null
+                        ? null
+                        : card.nullifyTargets().stream()
+                                .map(target -> new RoundSlotTarget(
+                                        target.playerId(), RoundSlotTarget.SlotEnum.valueOf(target.slot())))
+                                .toList());
+        response.setDisguiseCategory(
+                card.disguiseCategory() == null ? null : CardCategory.valueOf(card.disguiseCategory()));
         return response;
     }
 
@@ -492,21 +546,7 @@ final class ProjectionRestMapper {
                 domain.cardInstanceId(),
                 toCardType(domain.cardType()),
                 toCardGrade(domain.grade()),
-                isPlayableThisRound(domain.cardType(), phase, eraNumber, maxEras));
-    }
-
-    private static boolean isPlayableThisRound(String cardType, Phase phase, int eraNumber, int maxEras) {
-        return switch (cardType) {
-            case "TRACE" -> !(phase == Phase.ACTION_ROUND_1 && eraNumber == 1);
-            case "JAM", "SCAN", "INTERCEPT" -> phase != Phase.ACTION_ROUND_3;
-            case "STALL" -> eraNumber < maxEras;
-            case "STABILIZE", "DETONATE" -> !isActionRound(phase);
-            default -> true;
-        };
-    }
-
-    private static boolean isActionRound(Phase phase) {
-        return phase == Phase.ACTION_ROUND_1 || phase == Phase.ACTION_ROUND_2 || phase == Phase.ACTION_ROUND_3;
+                domain.isPlayable(phase, eraNumber, maxEras));
     }
 
     private static SpecialActionAvailability toSpecialActionAvailability(SpecialAvailability domain) {
