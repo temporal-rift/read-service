@@ -1420,6 +1420,7 @@ class ProjectionRestMapperTest {
                 victory,
                 null,
                 null,
+                null,
                 null);
     }
 }

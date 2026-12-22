@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
@@ -33,7 +34,7 @@ class JpaGameProjectionAdapterTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new JpaGameProjectionAdapter(repository);
+        adapter = new JpaGameProjectionAdapter(repository, new ObjectMapper());
     }
 
     @Test

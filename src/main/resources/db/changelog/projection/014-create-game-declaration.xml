@@ -9,6 +9,8 @@
   <!-- Public declarations of record per game era, at most one per player. -->
   <changeSet id="016-create-game-declaration" author="read-service">
     <createTable tableName="game_declaration">
+      <column name="opening_weight" type="INT"/>
+      <column name="qualifying_weight" type="INT"/>
       <column name="id" type="UUID">
         <constraints primaryKey="true" nullable="false"/>
       </column>

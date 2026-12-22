@@ -41,6 +41,12 @@ class PublicDeclarationEntity {
     @Column(name = "target_outcome_id", nullable = false)
     private UUID targetOutcomeId;
 
+    @Column(name = "opening_weight")
+    private Integer openingWeight;
+
+    @Column(name = "qualifying_weight")
+    private Integer qualifyingWeight;
+
     protected PublicDeclarationEntity() {}
 
     private PublicDeclarationEntity(UUID id, PublicDeclaration declaration) {
@@ -56,12 +62,15 @@ class PublicDeclarationEntity {
     }
 
     PublicDeclaration toDomain() {
-        return new PublicDeclaration(gameId, eraNumber, playerId, mode, targetEventId, targetOutcomeId);
+        return new PublicDeclaration(
+                gameId, eraNumber, playerId, mode, targetEventId, targetOutcomeId, openingWeight, qualifyingWeight);
     }
 
     void updateFrom(PublicDeclaration declaration) {
         this.mode = declaration.mode();
         this.targetEventId = declaration.targetEventId();
         this.targetOutcomeId = declaration.targetOutcomeId();
+        this.openingWeight = declaration.openingWeight();
+        this.qualifyingWeight = declaration.qualifyingWeight();
     }
 }

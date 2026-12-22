@@ -98,7 +98,15 @@ class ActorRoundPlanKafkaConsumer {
                         RoundPlan.SpecialAction.valueOf(special.specialAction().name()),
                         special.targetEventId(),
                         special.targetOutcomeId(),
-                        special.targetPlayerId());
+                        special.targetPlayerId(),
+                        special.foresightMode() == null
+                                ? null
+                                : special.foresightMode().name(),
+                        special.reservation() == null
+                                ? null
+                                : new RoundPlan.Reservation(
+                                        special.reservation().catalogEventId(),
+                                        special.reservation().outcomeIndex()));
     }
 
     private static RoundPlan.Declaration declaration(RoundPlanDeclaration declaration) {

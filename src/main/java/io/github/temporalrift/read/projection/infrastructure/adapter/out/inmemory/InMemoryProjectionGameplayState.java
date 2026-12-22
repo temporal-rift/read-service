@@ -28,6 +28,7 @@ class InMemoryProjectionGameplayState implements GameplayState {
             "game_history_projection",
             "game_player",
             "game_projection",
+            "objective_board",
             "game_resolved_event",
             "game_terminal_final_score",
             "game_terminal_result",
