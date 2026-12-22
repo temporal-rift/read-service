@@ -104,15 +104,7 @@ final class ProjectionRestMapper {
                 result.eraNumber(),
                 io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.Phase.valueOf(
                         result.phase().name()),
-                result.myHand().stream()
-                        .map(card -> toHandCard(
-                                card,
-                                result.phase(),
-                                result.eraNumber(),
-                                result.objectives() == null
-                                        ? maxEras
-                                        : result.objectives().rules().maxEras()))
-                        .toList(),
+                hand(result, maxEras),
                 result.myScore(),
                 myRevealedIntel,
                 result.activeEvents().stream()
@@ -196,6 +188,15 @@ final class ProjectionRestMapper {
         response.setResult(toGameResult(result.terminalResult()));
         ObjectiveResponseMapper.apply(response, result.objectives());
         return response;
+    }
+
+    private static List<HandCard> hand(GetPlayerGameStateUseCase.Result result, int maxEras) {
+        var finalEra = result.objectives() == null
+                ? maxEras
+                : result.objectives().rules().maxEras();
+        return result.myHand().stream()
+                .map(card -> toHandCard(card, result.phase(), result.eraNumber(), finalEra))
+                .toList();
     }
 
     private static ActorRoundPlan toRoundPlan(RoundPlan.View view) {

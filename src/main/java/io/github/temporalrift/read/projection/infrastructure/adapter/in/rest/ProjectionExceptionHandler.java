@@ -5,8 +5,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import io.github.temporalrift.read.projection.application.port.in.GameProjectionNotReadyException;
 import io.github.temporalrift.read.projection.domain.model.GameHistoryNotFoundException;
-import io.github.temporalrift.read.projection.domain.model.GameProjectionNotReadyException;
 import io.github.temporalrift.read.projection.domain.model.PlayerNotInGameException;
 
 @RestControllerAdvice

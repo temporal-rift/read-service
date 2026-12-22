@@ -140,14 +140,15 @@ class ProjectionEventApplier {
     // stomp that already-correct data back to defaults the instant GameStarted is finally applied,
     // silently undoing the out-of-order handling below rather than complementing it.
     void applyGameStarted(GameStartedPayload payload) {
-        lockGame(payload.gameId());
+        var game = lockGame(payload.gameId());
         var rules = payload.objectiveMarkRules();
         if (rules != null) {
             var board = stores.gameProjections().objectives(payload.gameId()).orElseGet(ObjectiveBoard::new);
-            stores.gameProjections()
-                    .saveObjectives(
-                            payload.gameId(),
-                            board.pin(new ObjectiveBoard.Rules(rules.maxEras(), rules.maxMarksPerEra())));
+            var pinned = board.pin(new ObjectiveBoard.Rules(rules.maxEras(), rules.maxMarksPerEra()));
+            if (!pinned.equals(board)) {
+                stores.gameProjections().saveObjectives(payload.gameId(), pinned);
+                stores.gameProjections().save(game);
+            }
         }
         victoryRules(payload).ifPresent(stores.victoryRules()::saveIfAbsent);
         // The roster lists the players in seat order.

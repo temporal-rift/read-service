@@ -92,21 +92,20 @@ class ActorRoundPlanKafkaConsumer {
     }
 
     private static RoundPlan.Special special(RoundPlanSpecial special) {
-        return special == null
-                ? null
-                : new RoundPlan.Special(
-                        RoundPlan.SpecialAction.valueOf(special.specialAction().name()),
-                        special.targetEventId(),
-                        special.targetOutcomeId(),
-                        special.targetPlayerId(),
-                        special.foresightMode() == null
-                                ? null
-                                : special.foresightMode().name(),
-                        special.reservation() == null
-                                ? null
-                                : new RoundPlan.Reservation(
-                                        special.reservation().catalogEventId(),
-                                        special.reservation().outcomeIndex()));
+        if (special == null) {
+            return null;
+        }
+        return new RoundPlan.Special(
+                RoundPlan.SpecialAction.valueOf(special.specialAction().name()),
+                special.targetEventId(),
+                special.targetOutcomeId(),
+                special.targetPlayerId(),
+                special.foresightMode() == null ? null : special.foresightMode().name(),
+                special.reservation() == null
+                        ? null
+                        : new RoundPlan.Reservation(
+                                special.reservation().catalogEventId(),
+                                special.reservation().outcomeIndex()));
     }
 
     private static RoundPlan.Declaration declaration(RoundPlanDeclaration declaration) {

@@ -7,4 +7,8 @@ public interface NotificationDeliveryPort {
     void send(NotificationMessage message);
 
     default void close() {}
+
+    default void retryLater() {
+        close();
+    }
 }

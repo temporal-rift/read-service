@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
-import io.github.temporalrift.read.projection.domain.model.GameProjectionNotReadyException;
+import io.github.temporalrift.read.projection.application.port.in.GameProjectionNotReadyException;
 
 class ProjectionExceptionHandlerTest {
 

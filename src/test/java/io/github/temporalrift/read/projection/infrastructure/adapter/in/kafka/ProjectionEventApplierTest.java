@@ -75,6 +75,7 @@ import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.Ha
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.HandDealtPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.HandSelectedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.HandSelectionOrigin;
+import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.ObjectiveMarkRules;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.PlayerDisconnectedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.ResolutionStartedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.TimelineCollapsedPayload;
@@ -120,6 +121,7 @@ import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
 import io.github.temporalrift.read.projection.domain.model.MatchPoints;
+import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
 import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
@@ -391,6 +393,18 @@ class ProjectionEventApplierTest {
                 gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
 
         then(gameProjections).should(never()).save(any());
+    }
+
+    @Test
+    void pinningTheObjectiveEditionAdvancesFreshnessOnce() {
+        var start =
+                new GameStartedPayload(gameId, UUID.randomUUID(), List.of(), 3, 30, null, new ObjectiveMarkRules(5, 1));
+        var pinned = new ObjectiveBoard().pin(new ObjectiveBoard.Rules(5, 1));
+        given(gameProjections.objectives(gameId)).willReturn(Optional.empty()).willReturn(Optional.of(pinned));
+        applier.applyGameStarted(start);
+        applier.applyGameStarted(start);
+        verify(gameProjections).saveObjectives(gameId, pinned);
+        verify(gameProjections).save(any());
     }
 
     @Test

@@ -31,8 +31,17 @@ public final class WebSocketNotificationDeliveryAdapter implements NotificationD
 
     @Override
     public void close() {
+        close(CloseStatus.POLICY_VIOLATION);
+    }
+
+    @Override
+    public void retryLater() {
+        close(new CloseStatus(1013, "Game state is not ready. Retry shortly."));
+    }
+
+    private void close(CloseStatus status) {
         try {
-            session.close(CloseStatus.POLICY_VIOLATION);
+            session.close(status);
         } catch (IOException e) {
             throw new IllegalStateException("Unable to close WebSocket notification session", e);
         }
