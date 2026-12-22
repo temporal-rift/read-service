@@ -14,6 +14,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
@@ -36,6 +38,18 @@ class GameProjectionEntity {
 
     @Column(name = "action_mode")
     private String actionMode;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "objective_board", columnDefinition = "jsonb")
+    private String objectiveBoard;
+
+    String objectiveBoard() {
+        return objectiveBoard;
+    }
+
+    void setObjectiveBoard(String objectiveBoard) {
+        this.objectiveBoard = objectiveBoard;
+    }
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "game_projection_pending_paradox", joinColumns = @JoinColumn(name = "game_projection_id"))

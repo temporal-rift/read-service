@@ -59,6 +59,12 @@ public abstract class SimulationExecutionContract {
     /** Names of the tables outside the execution's own bookkeeping that still hold a row. */
     protected abstract Set<String> gameplayTablesHoldingRows();
 
+    @Test
+    void objectiveRecoveryUsesTheOpeningAndOnlyTheAuthenticatedActorsFacts() throws Exception {
+        configure(UUID.randomUUID()).andExpect(status().isOk());
+        new ObjectiveRecovery(mvc(), this::deliver).verify();
+    }
+
     @AfterEach
     void closeTheOpenContext() throws Exception {
         var response =

@@ -45,6 +45,29 @@ class ActorRoundPlanKafkaConsumerTest {
     KafkaSkipMetrics skipMetrics;
 
     @Test
+    void reservedPlanRetainsThePrivateCatalogCoordinate() {
+        var special = Map.of(
+                "specialAction",
+                "FORESIGHT",
+                "foresightMode",
+                "RESERVE",
+                "reservation",
+                Map.of("catalogEventId", targetEvent, "outcomeIndex", 1));
+        var plan = Map.of("playerId", playerId, "planId", planId, "special", special);
+        var receipt = MessageBuilder.withPayload((Object) mapper.writeValueAsBytes(
+                        Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 2, "plan", plan)))
+                .copyHeaders(message(gameId, "CARD").getHeaders())
+                .build();
+        given(admission.admit(receipt, CONSUMER)).willReturn(Optional.of(UUID.randomUUID()));
+        consumer().handle(receipt);
+        var captured = ArgumentCaptor.forClass(RoundPlan.class);
+        then(applier).should().applyActorRoundPlan(captured.capture());
+        var locked = captured.getValue().special();
+        assertThat(locked.foresightMode()).isEqualTo("RESERVE");
+        assertThat(locked.reservation()).isEqualTo(new RoundPlan.Reservation(targetEvent, 1));
+    }
+
+    @Test
     void receiptRecoversSlotTargetsAndFixedDeclaration() {
         var message = message(gameId, "SPECIAL");
         given(admission.admit(message, CONSUMER)).willReturn(Optional.of(UUID.randomUUID()));

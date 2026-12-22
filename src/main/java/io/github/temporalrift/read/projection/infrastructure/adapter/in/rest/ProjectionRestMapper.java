@@ -51,8 +51,10 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ExposeSignature;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.Faction;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.FinalScore;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ForesightMode;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ForesightPreviewEvent;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ForesightPreviewOutcome;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ForesightReservation;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.GameHistoryEra;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.GameHistoryResponse;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.GameResult;
@@ -60,6 +62,7 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.HandCard;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.MatchPoints;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.MySubmission;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ObjectiveMark;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.OpenParadox;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ParadoxType;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.PendingChainLink;
@@ -101,9 +104,7 @@ final class ProjectionRestMapper {
                 result.eraNumber(),
                 io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.Phase.valueOf(
                         result.phase().name()),
-                result.myHand().stream()
-                        .map(card -> toHandCard(card, result.phase(), result.eraNumber(), maxEras))
-                        .toList(),
+                hand(result, maxEras),
                 result.myScore(),
                 myRevealedIntel,
                 result.activeEvents().stream()
@@ -185,7 +186,17 @@ final class ProjectionRestMapper {
                                 .toList()));
         // Budgets and objective progress stay absent: no owner fact supplies them (see use-case docs).
         response.setResult(toGameResult(result.terminalResult()));
+        ObjectiveResponseMapper.apply(response, result.objectives());
         return response;
+    }
+
+    private static List<HandCard> hand(GetPlayerGameStateUseCase.Result result, int maxEras) {
+        var finalEra = result.objectives() == null
+                ? maxEras
+                : result.objectives().rules().maxEras();
+        return result.myHand().stream()
+                .map(card -> toHandCard(card, result.phase(), result.eraNumber(), finalEra))
+                .toList();
     }
 
     private static ActorRoundPlan toRoundPlan(RoundPlan.View view) {
@@ -199,6 +210,15 @@ final class ProjectionRestMapper {
                     .targetEventId(special.targetEventId())
                     .targetOutcomeId(special.targetOutcomeId())
                     .targetPlayerId(special.targetPlayerId()));
+            if (special.foresightMode() != null) {
+                response.getSpecial().setForesightMode(ForesightMode.valueOf(special.foresightMode()));
+            }
+            if (special.reservation() != null) {
+                response.getSpecial()
+                        .setReservation(new ForesightReservation(
+                                special.reservation().catalogEventId(),
+                                special.reservation().outcomeIndex()));
+            }
         }
         var declaration = view.declaration();
         if (declaration != null) {
@@ -309,12 +329,14 @@ final class ProjectionRestMapper {
     private static io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.PublicDeclaration
             toPublicDeclaration(PublicDeclaration domain) {
         return new io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.PublicDeclaration(
-                domain.playerId(),
-                io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.PublicDeclaration
-                        .ModeEnum.fromValue(domain.mode()),
-                domain.targetEventId(),
-                domain.targetOutcomeId(),
-                domain.eraNumber());
+                        domain.playerId(),
+                        io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.PublicDeclaration
+                                .ModeEnum.fromValue(domain.mode()),
+                        domain.targetEventId(),
+                        domain.targetOutcomeId(),
+                        domain.eraNumber())
+                .openingWeight(domain.openingWeight())
+                .qualifyingWeight(domain.qualifyingWeight());
     }
 
     private static io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ExposeFact
@@ -522,6 +544,12 @@ final class ProjectionRestMapper {
                         .toList(),
                 era.paradoxesCascaded(),
                 era.myHand().stream().map(ProjectionRestMapper::toDealtHandCard).toList());
+        response.setObjectiveMarks(
+                era.marks() == null
+                        ? null
+                        : era.marks().stream()
+                                .map(mark -> new ObjectiveMark(mark.playerId(), mark.delta(), mark.total()))
+                                .toList());
         response.setCascadedEvents(
                 era.cascadedEvents().isEmpty()
                         ? null
@@ -557,6 +585,12 @@ final class ProjectionRestMapper {
 
     private static SpecialActionAvailability toSpecialActionAvailability(SpecialAvailability domain) {
         return new SpecialActionAvailability(SpecialAction.valueOf(domain.specialAction()), domain.available())
+                .foresightModes(
+                        domain.foresightModes() == null
+                                ? null
+                                : new LinkedHashSet<>(domain.foresightModes().stream()
+                                        .map(ForesightMode::valueOf)
+                                        .toList()))
                 .unavailableReason(
                         domain.unavailableReason() == null
                                 ? null

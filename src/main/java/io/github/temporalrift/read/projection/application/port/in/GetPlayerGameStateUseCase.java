@@ -13,6 +13,7 @@ import io.github.temporalrift.read.projection.domain.model.GameChain;
 import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
+import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
 import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.projection.domain.model.PlayerSubmission;
@@ -77,7 +78,8 @@ public interface GetPlayerGameStateUseCase {
             VictoryRules victory,
             RoundActionMode actionMode,
             RoundPlan.View myRoundPlan,
-            List<UUID> readyPlayerIds) {
+            List<UUID> readyPlayerIds,
+            ObjectiveBoard.View objectives) {
 
         public record SubmissionProgress(int submittedCount, int totalPlayers, List<UUID> pendingPlayerIds) {
             public SubmissionProgress {
@@ -160,6 +162,7 @@ public interface GetPlayerGameStateUseCase {
                     cascadedEventIds,
                     myEligibleResolutionCards,
                     mySpecialAvailability,
+                    null,
                     null,
                     null,
                     null,

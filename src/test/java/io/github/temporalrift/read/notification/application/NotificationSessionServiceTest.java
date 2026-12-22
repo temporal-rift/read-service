@@ -20,6 +20,7 @@ import io.github.temporalrift.read.notification.domain.model.NotificationRecipie
 import io.github.temporalrift.read.notification.domain.model.NotificationSession;
 import io.github.temporalrift.read.notification.domain.model.NotificationSessionRegistry;
 import io.github.temporalrift.read.notification.domain.port.out.NotificationDeliveryPort;
+import io.github.temporalrift.read.projection.application.port.in.GameProjectionNotReadyException;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 
@@ -71,6 +72,19 @@ class NotificationSessionServiceTest {
 
         verify(registry).unregister("session");
         verify(delivery).close();
+        verify(delivery, never()).send(any());
+    }
+
+    @Test
+    void waitingForOpeningLetsTheParticipantRetry() {
+        var gameId = UUID.randomUUID();
+        var playerId = UUID.randomUUID();
+        var delivery = mock(NotificationDeliveryPort.class);
+        given(playerGameState.get(gameId, playerId)).willThrow(new GameProjectionNotReadyException());
+        service(4).connect("session", gameId, playerId, delivery);
+        verify(registry).unregister("session");
+        verify(delivery).retryLater();
+        verify(delivery, never()).close();
         verify(delivery, never()).send(any());
     }
 

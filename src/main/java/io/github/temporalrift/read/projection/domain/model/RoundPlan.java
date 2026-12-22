@@ -76,7 +76,19 @@ public record RoundPlan(
         }
     }
 
-    public record Special(SpecialAction specialAction, UUID targetEventId, UUID targetOutcomeId, UUID targetPlayerId) {
+    public record Reservation(UUID catalogEventId, int outcomeIndex) {}
+
+    public record Special(
+            SpecialAction specialAction,
+            UUID targetEventId,
+            UUID targetOutcomeId,
+            UUID targetPlayerId,
+            String foresightMode,
+            Reservation reservation) {
+        public Special(SpecialAction specialAction, UUID targetEventId, UUID targetOutcomeId, UUID targetPlayerId) {
+            this(specialAction, targetEventId, targetOutcomeId, targetPlayerId, null, null);
+        }
+
         public Special {
             Objects.requireNonNull(specialAction, "specialAction is required");
         }

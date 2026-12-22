@@ -1,6 +1,6 @@
-package io.github.temporalrift.read.projection.domain.model;
+package io.github.temporalrift.read.projection.application.port.in;
 
-/** Signals that a participant's projection is still waiting for the authoritative game-start event. */
+/** The participant snapshot needs an authoritative start or opening fact before it can be served. */
 public class GameProjectionNotReadyException extends RuntimeException {
 
     public GameProjectionNotReadyException() {

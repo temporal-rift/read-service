@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -33,6 +34,7 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Rou
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionAvailabilityReportedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStandingsUpdatedPayload;
+import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ObjectiveMarksBankedPayload;
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoresUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraEndedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraStartedPayload;
@@ -61,12 +63,18 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.C
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkInvalidatedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkThreadedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainReAnchoredPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ConfirmedConnection;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraOpeningPublishedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ForesightReservationChangedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ForesightWritingStateChangedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxCascadedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxDetectedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxResolutionPhaseStartedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.WeaverConnectionStatePublishedPayload;
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
 import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
 import io.github.temporalrift.read.projection.domain.model.CarryOverState;
@@ -86,6 +94,7 @@ import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
 import io.github.temporalrift.read.projection.domain.model.MatchPoints;
+import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
 import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
@@ -131,7 +140,16 @@ class ProjectionEventApplier {
     // stomp that already-correct data back to defaults the instant GameStarted is finally applied,
     // silently undoing the out-of-order handling below rather than complementing it.
     void applyGameStarted(GameStartedPayload payload) {
-        lockGame(payload.gameId());
+        var game = lockGame(payload.gameId());
+        var rules = payload.objectiveMarkRules();
+        if (rules != null) {
+            var board = stores.gameProjections().objectives(payload.gameId()).orElseGet(ObjectiveBoard::new);
+            var pinned = board.pin(new ObjectiveBoard.Rules(rules.maxEras(), rules.maxMarksPerEra()));
+            if (!pinned.equals(board)) {
+                stores.gameProjections().saveObjectives(payload.gameId(), pinned);
+                stores.gameProjections().save(game);
+            }
+        }
         victoryRules(payload).ifPresent(stores.victoryRules()::saveIfAbsent);
         // The roster lists the players in seat order.
         for (var seat = 0; seat < payload.players().size(); seat++) {
@@ -264,6 +282,27 @@ class ProjectionEventApplier {
                             existing.actionMode()));
         }
         // The payload lists the era's events in reveal order, carry-overs included; each keeps its payload position.
+        if (payload.events().stream().allMatch(event -> event.theme() != null && event.successorThemes() != null)) {
+            if (stores.gameProjections()
+                    .objectives(payload.gameId())
+                    .filter(board -> board.reveals().containsKey(payload.eraNumber()))
+                    .isPresent()) {
+                return;
+            }
+            updateBoard(
+                    payload.gameId(),
+                    board -> board.reveals()
+                            .putIfAbsent(
+                                    payload.eraNumber(),
+                                    payload.events().stream()
+                                            .map(event -> new ObjectiveBoard.Printed(
+                                                    event.eventId(),
+                                                    event.theme().name(),
+                                                    event.successorThemes().stream()
+                                                            .map(Enum::name)
+                                                            .toList()))
+                                            .toList()));
+        }
         for (var revealIndex = 0; revealIndex < payload.events().size(); revealIndex++) {
             var event = payload.events().get(revealIndex);
             if (stores.gameActiveEvents().isResolved(payload.gameId(), event.eventId())) {
@@ -452,6 +491,14 @@ class ProjectionEventApplier {
                                             score.matchPoints().denominator()));
                 })
                 .toList();
+        if (payload.finalScores().stream().anyMatch(score -> score.objectiveMarks() != null)) {
+            updateBoard(
+                    payload.gameId(),
+                    board -> payload.finalScores().stream()
+                            .filter(score -> score.objectiveMarks() != null)
+                            .forEach(score ->
+                                    board.finalTotals().putIfAbsent(score.playerId(), score.objectiveMarks())));
+        }
         var eraNumber = existing.eraNumber();
         var cascadedEventIds = existing.cascadedEventIds();
         stores.gameProjections()
@@ -549,7 +596,12 @@ class ProjectionEventApplier {
                                 special.available(),
                                 special.unavailableReason() == null
                                         ? null
-                                        : special.unavailableReason().name()))
+                                        : special.unavailableReason().name(),
+                                special.foresightModes() == null
+                                        ? null
+                                        : special.foresightModes().stream()
+                                                .map(Enum::name)
+                                                .toList()))
                         .toList());
         var stored = stores.specialAvailabilities().findByGameIdAndPlayerId(payload.gameId(), payload.playerId());
         if (stored.isPresent() && report.isOlderThan(stored.get())) {
@@ -1019,6 +1071,102 @@ class ProjectionEventApplier {
      * (bands, declarations, expose facts, submissions, winners) — re-saving the locked projection
      * changes no coordinates and only bumps {@code revision}/{@code lastUpdatedAt} in the adapter.
      */
+    private void updateBoard(UUID gameId, Consumer<ObjectiveBoard> change) {
+        var game = lockGame(gameId);
+        var before = stores.gameProjections().objectives(gameId).orElseGet(ObjectiveBoard::new);
+        var board = before.copy();
+        change.accept(board);
+        if (!board.equals(before)) {
+            stores.gameProjections().saveObjectives(gameId, board);
+            stores.gameProjections().save(game);
+        }
+    }
+
+    void applyEraOpeningPublished(EraOpeningPublishedPayload payload) {
+        var events = payload.events().stream()
+                .map(event -> new ObjectiveBoard.Opening(
+                        event.eventId(),
+                        event.outcomes().stream()
+                                .map(outcome -> new ObjectiveBoard.Outcome(
+                                        outcome.outcomeId(), outcome.weight(), outcome.eligible()))
+                                .toList()))
+                .toList();
+        updateBoard(payload.gameId(), board -> board.openings().putIfAbsent(payload.eraNumber(), events));
+    }
+
+    void applyObjectiveMarksBanked(ObjectiveMarksBankedPayload payload) {
+        var marks = payload.marks().stream()
+                .map(mark -> new ObjectiveBoard.Mark(mark.playerId(), mark.delta(), mark.total()))
+                .toList();
+        updateBoard(payload.gameId(), board -> board.banks().putIfAbsent(payload.eraNumber(), marks));
+    }
+
+    void applyEraResolutionCompleted(EraResolutionCompletedPayload payload) {
+        if (payload.objectiveEvaluations() == null) {
+            return;
+        }
+        var evaluations = payload.objectiveEvaluations().stream()
+                .map(value -> new ObjectiveBoard.Evaluation(
+                        payload.eraNumber(),
+                        value.playerId(),
+                        value.eventId(),
+                        value.targetOutcomeId(),
+                        value.qualified(),
+                        value.reason().name()))
+                .toList();
+        updateBoard(payload.gameId(), board -> board.evaluations().putIfAbsent(payload.eraNumber(), evaluations));
+    }
+
+    void applyForesightReservationChanged(ForesightReservationChangedPayload payload) {
+        updateBoard(
+                payload.gameId(),
+                board -> board.reserve(new ObjectiveBoard.Reservation(
+                        payload.playerId(),
+                        payload.eraNumber(),
+                        payload.reservedEra(),
+                        payload.catalogEventId(),
+                        payload.outcomeIndex(),
+                        payload.status().name(),
+                        payload.boundEventId(),
+                        payload.boundOutcomeId())));
+    }
+
+    void applyForesightWritingStateChanged(ForesightWritingStateChangedPayload payload) {
+        updateBoard(
+                payload.gameId(),
+                board -> board.write(
+                        payload.eraNumber(),
+                        new ObjectiveBoard.Writing(
+                                payload.playerId(),
+                                new ObjectiveBoard.Target(payload.eventId(), payload.outcomeId()),
+                                "ACTIVE".equals(payload.state().name()))));
+    }
+
+    void applyWeaverConnectionStatePublished(WeaverConnectionStatePublishedPayload payload, Long offset) {
+        var link = payload.pendingLink();
+        var pending = link == null ? null : new ObjectiveBoard.Target(link.eventId(), link.outcomeId());
+        updateBoard(
+                payload.gameId(),
+                board -> board.connect(
+                        payload.eraNumber(),
+                        new ObjectiveBoard.Connection(
+                                payload.playerId(),
+                                links(payload.confirmedHistory()),
+                                links(payload.activeLinks()),
+                                payload.successorThemes().stream()
+                                        .map(Enum::name)
+                                        .toList(),
+                                List.copyOf(payload.openingMatchingEventIds()),
+                                pending),
+                        offset));
+    }
+
+    private static List<ObjectiveBoard.Link> links(List<ConfirmedConnection> values) {
+        return values.stream()
+                .map(value -> new ObjectiveBoard.Link(value.eventId(), value.outcomeId(), value.eraNumber()))
+                .toList();
+    }
+
     private void touchRevision(UUID gameId) {
         stores.gameProjections().save(lockGame(gameId));
     }
@@ -1125,7 +1273,9 @@ class ProjectionEventApplier {
                         payload.playerId(),
                         payload.mode().name(),
                         payload.targetEventId(),
-                        payload.targetOutcomeId()));
+                        payload.targetOutcomeId(),
+                        payload.openingWeight(),
+                        payload.qualifyingWeight()));
         stores.playerSubmissions()
                 .upsert(new PlayerSubmission(
                         payload.gameId(),

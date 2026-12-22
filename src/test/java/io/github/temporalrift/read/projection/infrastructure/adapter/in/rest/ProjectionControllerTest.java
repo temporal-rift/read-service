@@ -14,10 +14,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import io.github.temporalrift.read.projection.application.port.in.GameProjectionNotReadyException;
 import io.github.temporalrift.read.projection.application.port.in.GetGameHistoryUseCase;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
 import io.github.temporalrift.read.projection.domain.model.GamePlayer;
-import io.github.temporalrift.read.projection.domain.model.GameProjectionNotReadyException;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.shared.PlayerPrincipal;
 import io.github.temporalrift.read.shared.infrastructure.config.PlayerAuthenticationToken;

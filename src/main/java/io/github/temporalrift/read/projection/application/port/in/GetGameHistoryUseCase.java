@@ -6,6 +6,7 @@ import java.util.UUID;
 import io.github.temporalrift.read.projection.domain.model.CascadedEvent;
 import io.github.temporalrift.read.projection.domain.model.DealtCard;
 import io.github.temporalrift.read.projection.domain.model.EraStanding;
+import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
 import io.github.temporalrift.read.projection.domain.model.ResolvedOutcome;
 
 /** Retrieves the shared history for one game, scoping dealt-hand data to the requesting player. */
@@ -32,8 +33,20 @@ public interface GetGameHistoryUseCase {
             int paradoxesCascaded,
             List<CascadedEvent> cascadedEvents,
             List<DealtCard> myHand,
-            List<EraStanding> standings) {
+            List<EraStanding> standings,
+            List<ObjectiveBoard.Mark> marks) {
+        public EraResult(
+                int eraNumber,
+                List<ResolvedOutcome> outcomes,
+                int paradoxesCascaded,
+                List<CascadedEvent> cascadedEvents,
+                List<DealtCard> myHand,
+                List<EraStanding> standings) {
+            this(eraNumber, outcomes, paradoxesCascaded, cascadedEvents, myHand, standings, null);
+        }
+
         public EraResult {
+            marks = marks == null ? null : List.copyOf(marks);
             outcomes = List.copyOf(outcomes);
             cascadedEvents = List.copyOf(cascadedEvents);
             myHand = List.copyOf(myHand);

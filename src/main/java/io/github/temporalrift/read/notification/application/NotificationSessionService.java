@@ -12,6 +12,7 @@ import io.github.temporalrift.read.notification.domain.model.NotificationRecipie
 import io.github.temporalrift.read.notification.domain.model.NotificationSession;
 import io.github.temporalrift.read.notification.domain.model.NotificationSessionRegistry;
 import io.github.temporalrift.read.notification.domain.port.out.NotificationDeliveryPort;
+import io.github.temporalrift.read.projection.application.port.in.GameProjectionNotReadyException;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
 
 @Service
@@ -44,6 +45,9 @@ class NotificationSessionService implements ConnectNotificationSessionUseCase {
         try {
             var snapshot = playerGameState.get(gameId, playerId);
             session.activate(new NotificationMessage("SNAPSHOT", null, null, objectMapper.valueToTree(snapshot)));
+        } catch (GameProjectionNotReadyException _) {
+            sessions.unregister(sessionId);
+            delivery.retryLater();
         } catch (RuntimeException e) {
             sessions.unregister(sessionId);
             delivery.close();

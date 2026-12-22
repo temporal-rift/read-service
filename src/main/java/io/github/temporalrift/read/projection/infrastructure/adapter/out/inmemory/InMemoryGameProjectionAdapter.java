@@ -7,8 +7,10 @@ import java.util.UUID;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
+import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
 import io.github.temporalrift.read.shared.inmemory.InMemoryDatabase;
@@ -22,13 +24,29 @@ class InMemoryGameProjectionAdapter implements GameProjectionRepository {
     private static final RowKey PROJECTION = RowKey.of("projection");
 
     private final Table<UUID, GameProjection> projections;
+    private final Table<UUID, ObjectiveBoard> objectives;
 
     InMemoryGameProjectionAdapter(InMemoryDatabase database) {
         this.projections = database.table("game_projection", false);
+        this.objectives = database.table("objective_board", false);
+    }
+
+    @Override
+    public Optional<ObjectiveBoard> objectives(UUID gameId) {
+        return objectives.find(gameId, PROJECTION).map(ObjectiveBoard::copy);
+    }
+
+    @Override
+    public void saveObjectives(UUID gameId, ObjectiveBoard board) {
+        objectives.put(gameId, PROJECTION, board.copy());
     }
 
     @Override
     public Optional<GameProjection> findByGameId(UUID gameId) {
+        // The in-memory transaction manager has no MVCC snapshot. Hold the writers' game lock across participant reads.
+        if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            projections.lock(gameId, PROJECTION);
+        }
         return projections.find(gameId, PROJECTION);
     }
 

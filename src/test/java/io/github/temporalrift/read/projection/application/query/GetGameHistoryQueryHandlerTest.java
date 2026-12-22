@@ -21,12 +21,16 @@ import io.github.temporalrift.read.projection.domain.model.GameHistoryNotFoundEx
 import io.github.temporalrift.read.projection.domain.model.GameHistoryProjection;
 import io.github.temporalrift.read.projection.domain.model.HistoryEventDefinition;
 import io.github.temporalrift.read.projection.domain.port.out.GameHistoryRepository;
+import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
 
 @ExtendWith(MockitoExtension.class)
 class GetGameHistoryQueryHandlerTest {
 
     @Mock
     GameHistoryRepository histories;
+
+    @Mock
+    GameProjectionRepository games;
 
     @InjectMocks
     GetGameHistoryQueryHandler handler;

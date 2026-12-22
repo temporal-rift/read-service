@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
+import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
 
 public interface GameProjectionRepository {
 
@@ -16,4 +17,8 @@ public interface GameProjectionRepository {
     Optional<GameProjection> findByGameIdForUpdate(UUID gameId);
 
     void save(GameProjection gameProjection);
+
+    Optional<ObjectiveBoard> objectives(UUID gameId);
+
+    void saveObjectives(UUID gameId, ObjectiveBoard board);
 }

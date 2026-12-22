@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Set;
 
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.Message;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,12 +21,17 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.C
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkInvalidatedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkThreadedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainReAnchoredPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraOpeningPublishedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ForesightReservationChangedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ForesightWritingStateChangedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxCascadedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxDetectedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxResolutionPhaseStartedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.WeaverConnectionStatePublishedPayload;
 import io.github.temporalrift.read.shared.infrastructure.adapter.in.kafka.InboundEventAdmission;
 import io.github.temporalrift.read.shared.infrastructure.adapter.in.kafka.MessageHeaders;
 
@@ -39,6 +45,10 @@ class TimelineEventsKafkaConsumer {
     // Must be every type on timeline.events, not just the ones this consumer applies — narrowing this
     // would misclassify a legitimate, still-unapplied type as unsupported and skip it without claiming.
     private static final Set<String> KNOWN_EVENT_TYPES = Set.of(
+            GeneratedChannelContract.ERA_OPENING_PUBLISHED_EVENT_TYPE,
+            GeneratedChannelContract.FORESIGHT_RESERVATION_CHANGED_EVENT_TYPE,
+            GeneratedChannelContract.FORESIGHT_WRITING_STATE_CHANGED_EVENT_TYPE,
+            GeneratedChannelContract.WEAVER_CONNECTION_STATE_PUBLISHED_EVENT_TYPE,
             GeneratedChannelContract.RESOLUTION_STARTED_EVENT_TYPE,
             GeneratedChannelContract.PROBABILITY_STATE_CALCULATED_EVENT_TYPE,
             GeneratedChannelContract.PROBABILITY_STATE_REVEALED_EVENT_TYPE,
@@ -99,6 +109,18 @@ class TimelineEventsKafkaConsumer {
     private void dispatch(Message<Object> message) {
         var eventType = MessageHeaders.asString(message, EVENT_TYPE_HEADER);
         switch (eventType) {
+            case "EraOpeningPublished" ->
+                applier.applyEraOpeningPublished(read(message, EraOpeningPublishedPayload.class));
+            case "ForesightReservationChanged" ->
+                applier.applyForesightReservationChanged(read(message, ForesightReservationChangedPayload.class));
+            case "ForesightWritingStateChanged" ->
+                applier.applyForesightWritingStateChanged(read(message, ForesightWritingStateChangedPayload.class));
+            case "WeaverConnectionStatePublished" ->
+                applier.applyWeaverConnectionStatePublished(
+                        read(message, WeaverConnectionStatePublishedPayload.class),
+                        message.getHeaders().get(KafkaHeaders.OFFSET, Long.class));
+            case "EraResolutionCompleted" ->
+                applier.applyEraResolutionCompleted(read(message, EraResolutionCompletedPayload.class));
             case null -> {
                 // No eventType header — nothing to dispatch.
             }
