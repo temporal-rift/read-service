@@ -1672,14 +1672,7 @@ class ProjectionEventApplier {
         if (revision != null && state.revision() < revision) {
             return true;
         }
-        if (!chainId.equals(state.chainId())
-                || state.revision() < 1
-                || state.confirmedEventIds().stream().distinct().count() != state.length()
-                || state.length() != state.confirmedEventIds().size()
-                || (state.pendingLink() != null && state.status() != PublicChainStatus.ACTIVE)
-                || !consistent.test(state)) {
-            throw new IllegalArgumentException("Inconsistent public chain state");
-        }
+        validateChainSnapshot(chainId, state, consistent);
         var link = settled ? null : state.pendingLink();
         var next = new GameChain(
                 gameId,
@@ -1698,6 +1691,18 @@ class ProjectionEventApplier {
             stores.gameChains().save(gameId, next);
         }
         return true;
+    }
+
+    private static void validateChainSnapshot(
+            UUID chainId, PublicChainState state, Predicate<PublicChainState> consistent) {
+        if (!chainId.equals(state.chainId())
+                || state.revision() < 1
+                || state.confirmedEventIds().stream().distinct().count() != state.length()
+                || state.length() != state.confirmedEventIds().size()
+                || (state.pendingLink() != null && state.status() != PublicChainStatus.ACTIVE)
+                || !consistent.test(state)) {
+            throw new IllegalArgumentException("Inconsistent public chain state");
+        }
     }
 
     /** Appends {@code linkedEventId} to the confirmed link events unless it is already there. */
