@@ -55,8 +55,22 @@ public record GameChain(
         return new GameChain(gameId, chainId, status, length, link, confirmedEventIds, revision);
     }
 
+    /** Game and Timeline events can arrive in either order. Only expose the target during its own era. */
+    public GameChain visibleIn(GameProjection game) {
+        if (pendingLink == null) {
+            return this;
+        }
+        if (pendingLink.eraNumber() == null) {
+            return withPendingLink(null);
+        }
+        return pendingLink.eraNumber() == game.eraNumber() && !game.phase().isEraOver() ? this : withPendingLink(null);
+    }
+
     /** The current-era event and outcome a Thread named and the chain has not yet confirmed. */
-    public record PendingLink(UUID eventId, UUID outcomeId) {
+    public record PendingLink(UUID eventId, UUID outcomeId, Integer eraNumber) {
+        public PendingLink(UUID eventId, UUID outcomeId) {
+            this(eventId, outcomeId, null);
+        }
 
         public PendingLink {
             Objects.requireNonNull(eventId, "eventId must not be null");

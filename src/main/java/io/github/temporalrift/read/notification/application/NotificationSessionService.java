@@ -47,7 +47,10 @@ class NotificationSessionService implements ConnectNotificationSessionUseCase {
             var snapshot = playerGameState.get(gameId, playerId);
             var payload = objectMapper.valueToTree(snapshot);
             if (payload.get("chain") instanceof ObjectNode chain) {
-                chain.retain("status", "length", "pendingLink", "confirmedEventIds");
+                chain.retain("gameId", "chainId", "status", "length", "pendingLink", "confirmedEventIds");
+                if (chain.get("pendingLink") instanceof ObjectNode pending) {
+                    pending.retain("eventId", "outcomeId");
+                }
             }
             session.activate(new NotificationMessage("SNAPSHOT", null, null, payload));
         } catch (GameProjectionNotReadyException _) {

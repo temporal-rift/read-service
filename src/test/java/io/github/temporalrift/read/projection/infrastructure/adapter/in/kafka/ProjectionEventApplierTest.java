@@ -1227,6 +1227,31 @@ class ProjectionEventApplierTest {
     }
 
     @Test
+    void settledReplayClearsOnlyOnceAndAdvancesGameFreshnessWithTheWrite() {
+        var chain = UUID.randomUUID();
+        var target = new OutcomeTarget(UUID.randomUUID(), UUID.randomUUID());
+        var state = new PublicChainState(8, chain, PublicChainStatus.ACTIVE, 0, List.of(), target);
+        var input = new ChainLinkThreadedPayload(
+                state, gameId, 2, chain, UUID.randomUUID(), target.eventId(), target.outcomeId());
+        var pending = new GameChain(
+                gameId,
+                chain,
+                ChainStatus.ACTIVE,
+                0,
+                new GameChain.PendingLink(target.eventId(), target.outcomeId(), 2),
+                List.of(),
+                8L);
+        var cleared = pending.withPendingLink(null);
+        var game = new GameProjection(gameId, 3, Phase.ACTION_ROUND_1);
+        given(gameProjections.findByGameIdForUpdate(gameId)).willReturn(Optional.of(game));
+        given(gameChains.findByGameId(gameId)).willReturn(Optional.of(pending), Optional.of(cleared));
+        applier.applyChainLinkThreaded(input);
+        applier.applyChainLinkThreaded(input);
+        then(gameChains).should().save(gameId, cleared);
+        then(gameProjections).should().save(game);
+    }
+
+    @Test
     void pastThreadRestoresHistoryWithoutReopeningItsTarget() {
         var chain = UUID.randomUUID();
         var confirmed = UUID.randomUUID();
@@ -1252,7 +1277,7 @@ class ProjectionEventApplierTest {
     void legacyThreadAppliesUntilFirstSnapshotAndStaysIgnoredAfterReload() {
         var chain = UUID.randomUUID();
         var player = UUID.randomUUID();
-        var target = new GameChain.PendingLink(UUID.randomUUID(), UUID.randomUUID());
+        var target = new GameChain.PendingLink(UUID.randomUUID(), UUID.randomUUID(), 1);
         var legacy = new GameChain(gameId, chain, ChainStatus.ACTIVE, 0);
         var cleared = new GameChain(gameId, chain, ChainStatus.ACTIVE, 0, null, List.of(), 1L);
         var json = JsonMapper.builder().build();
@@ -1357,7 +1382,7 @@ class ProjectionEventApplierTest {
                 current,
                 ChainStatus.ACTIVE,
                 0,
-                new GameChain.PendingLink(id, target.outcomeId()),
+                new GameChain.PendingLink(id, target.outcomeId(), 1),
                 List.of(),
                 8L);
         given(gameProjections.findByGameIdForUpdate(gameId))
@@ -1384,6 +1409,7 @@ class ProjectionEventApplierTest {
         applier.applyChainLinkAdded(
                 new ChainLinkAddedPayload(null, gameId, previous, actor, id, target.outcomeId(), 1, null, 1));
         then(gameChains).should().save(gameId, saved);
+        then(gameProjections).should().save(any());
         then(gameChains).should(times(5)).findByGameId(gameId);
         then(gameChains).shouldHaveNoMoreInteractions();
     }
@@ -1426,7 +1452,7 @@ class ProjectionEventApplierTest {
                                 chain,
                                 ChainStatus.ACTIVE,
                                 1,
-                                new GameChain.PendingLink(target.eventId(), target.outcomeId()),
+                                new GameChain.PendingLink(target.eventId(), target.outcomeId(), 1),
                                 List.of(id),
                                 4L));
         then(gameChains)
@@ -1506,7 +1532,11 @@ class ProjectionEventApplierTest {
                 .save(
                         gameId,
                         new GameChain(
-                                gameId, chainId, ChainStatus.ACTIVE, 2, new GameChain.PendingLink(eventId, outcomeId)));
+                                gameId,
+                                chainId,
+                                ChainStatus.ACTIVE,
+                                2,
+                                new GameChain.PendingLink(eventId, outcomeId, 3)));
     }
 
     @Test
@@ -1578,6 +1608,28 @@ class ProjectionEventApplierTest {
     }
 
     @Test
+    void legacyReAnchorFromAnExpiredEraCannotReplaceTheCurrentTarget() {
+        var chainId = UUID.randomUUID();
+        var pending = new GameChain.PendingLink(UUID.randomUUID(), UUID.randomUUID(), 2);
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_1)));
+        given(gameChains.findByGameId(gameId))
+                .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 1, pending)));
+        applier.applyChainReAnchored(new ChainReAnchoredPayload(
+                null,
+                gameId,
+                1,
+                chainId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1));
+        then(gameChains).should(never()).save(any(), any());
+    }
+
+    @Test
     void applyChainReAnchored_movesThePendingLinkToTheNewOutcome() {
         var chainId = UUID.randomUUID();
         var newEvent = UUID.randomUUID();
@@ -1608,7 +1660,7 @@ class ProjectionEventApplierTest {
                                 chainId,
                                 ChainStatus.ACTIVE,
                                 2,
-                                new GameChain.PendingLink(newEvent, newOutcome)));
+                                new GameChain.PendingLink(newEvent, newOutcome, 3)));
     }
 
     @Test
@@ -1839,7 +1891,7 @@ class ProjectionEventApplierTest {
                                 chainId,
                                 ChainStatus.ACTIVE,
                                 2,
-                                new GameChain.PendingLink(newEvent, newOutcome)));
+                                new GameChain.PendingLink(newEvent, newOutcome, 1)));
     }
 
     @Test
@@ -1921,7 +1973,7 @@ class ProjectionEventApplierTest {
                                 chainId,
                                 ChainStatus.ACTIVE,
                                 2,
-                                new GameChain.PendingLink(newEvent, newOutcome),
+                                new GameChain.PendingLink(newEvent, newOutcome, 1),
                                 List.of(firstEventId, secondEventId)));
     }
 
