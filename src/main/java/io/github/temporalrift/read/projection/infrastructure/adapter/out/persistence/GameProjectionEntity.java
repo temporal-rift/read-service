@@ -43,6 +43,18 @@ class GameProjectionEntity {
     @Column(name = "objective_board", columnDefinition = "jsonb")
     private String objectiveBoard;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "paradox_closures", columnDefinition = "jsonb")
+    private String paradoxClosures;
+
+    String paradoxClosures() {
+        return paradoxClosures;
+    }
+
+    void setParadoxClosures(String value) {
+        paradoxClosures = value;
+    }
+
     String objectiveBoard() {
         return objectiveBoard;
     }

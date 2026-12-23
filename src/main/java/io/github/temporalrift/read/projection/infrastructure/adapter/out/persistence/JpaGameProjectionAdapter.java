@@ -10,6 +10,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
+import io.github.temporalrift.read.projection.domain.model.ParadoxClosures;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
 
 @Repository
@@ -23,6 +24,19 @@ class JpaGameProjectionAdapter implements GameProjectionRepository {
     JpaGameProjectionAdapter(GameProjectionJpaRepository repository, ObjectMapper mapper) {
         this.repository = repository;
         this.mapper = mapper;
+    }
+
+    @Override
+    public Optional<ParadoxClosures> paradoxClosures(UUID gameId) {
+        return repository
+                .findById(gameId)
+                .map(GameProjectionEntity::paradoxClosures)
+                .map(json -> mapper.readValue(json, ParadoxClosures.class));
+    }
+
+    @Override
+    public void saveParadoxClosures(UUID gameId, ParadoxClosures closures) {
+        repository.findById(gameId).orElseThrow().setParadoxClosures(mapper.writeValueAsString(closures));
     }
 
     @Override
@@ -40,13 +54,19 @@ class JpaGameProjectionAdapter implements GameProjectionRepository {
 
     @Override
     public Optional<GameProjection> findByGameId(UUID gameId) {
-        return repository.findById(gameId).map(GameProjectionEntity::toDomain);
+        return repository.findById(gameId).map(this::reconciled);
     }
 
     @Override
     public Optional<GameProjection> findByGameIdForUpdate(UUID gameId) {
         repository.insertAnchorIfAbsent(gameId);
-        return repository.lockByGameId(gameId).map(GameProjectionEntity::toDomain);
+        return repository.lockByGameId(gameId).map(this::reconciled);
+    }
+
+    private GameProjection reconciled(GameProjectionEntity entity) {
+        var projection = entity.toDomain();
+        var json = entity.paradoxClosures();
+        return json == null ? projection : projection.reconcile(mapper.readValue(json, ParadoxClosures.class));
     }
 
     @Override

@@ -13,12 +13,52 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
+import io.github.temporalrift.read.projection.domain.model.ParadoxClosures;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
 
 public abstract class GameProjectionContract extends PortContract {
 
     protected abstract GameProjectionRepository port();
+
+    @Test
+    void terminalEvidenceSurvivesASeparateTransaction() {
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var closed = new ParadoxClosures().resolve(1, List.of(first)).complete(2);
+        inTransaction(() -> {
+            port().findByGameIdForUpdate(gameId);
+            port().saveParadoxClosures(gameId, closed);
+        });
+        var restored = inTransaction(() -> port().paradoxClosures(gameId)).orElseThrow();
+        assertThat(restored.pending(1, List.of(first, second))).containsExactly(second);
+        assertThat(restored.pending(2, List.of(first, second))).isEmpty();
+        assertThat(restored.pending(3, List.of(first, second))).containsExactly(first, second);
+    }
+
+    @Test
+    void olderWritersCannotReopenClosedDecisionsForReadersOrWriters() {
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var deadline = Instant.parse("2026-08-15T00:00:00Z");
+        var closures = new ParadoxClosures().resolve(1, List.of(first));
+        inTransaction(() -> {
+            port().findByGameIdForUpdate(gameId);
+            port().saveParadoxClosures(gameId, closures);
+        });
+        inTransaction(() -> port().save(new GameProjection(
+                gameId, 1, Phase.PARADOX_RESOLUTION, List.of(first, second), null, 3, null, deadline, 0, null)));
+        var partial = inTransaction(() -> port().findByGameId(gameId)).orElseThrow();
+        assertThat(partial.pendingParadoxIds()).containsExactly(second);
+        assertThat(partial.paradoxResolutionExpiresAt()).isEqualTo(deadline);
+        inTransaction(() -> port().saveParadoxClosures(gameId, closures.complete(1)));
+        var closed = inTransaction(() -> port().findByGameIdForUpdate(gameId)).orElseThrow();
+        assertThat(closed.phase()).isEqualTo(Phase.RESOLUTION);
+        assertThat(closed.pendingParadoxIds()).isEmpty();
+        assertThat(closed.currentRoundNumber()).isNull();
+        assertThat(closed.paradoxResolutionExpiresAt()).isNull();
+        assertThat(inTransaction(() -> port().findByGameId(gameId))).contains(closed);
+    }
 
     @Test
     void anUnknownGameHasNoProjection() {

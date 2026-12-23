@@ -94,6 +94,7 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.C
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkInvalidatedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkThreadedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainReAnchoredPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxCascadedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxDetectedParadox;
@@ -122,6 +123,7 @@ import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
 import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
+import io.github.temporalrift.read.projection.domain.model.ParadoxClosures;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
 import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
@@ -2037,6 +2039,60 @@ class ProjectionEventApplierTest {
     }
 
     @Test
+    void fullyResolvedOpeningAdvancesTheLastRoundAndClearsItsDeadline() {
+        var id = UUID.randomUUID();
+        var lastRound = new GameProjection(
+                gameId, 1, Phase.ACTION_ROUND_3, List.of(), null, 3, Instant.EPOCH.plusSeconds(10), null, 0, null);
+        given(gameProjections.findByGameIdForUpdate(gameId)).willReturn(Optional.of(lastRound));
+        given(gameProjections.paradoxClosures(gameId))
+                .willReturn(Optional.of(new ParadoxClosures().resolve(1, List.of(id))));
+        applier.applyParadoxResolutionPhaseStarted(
+                new ParadoxResolutionPhaseStartedPayload(gameId, 1, List.of(id), List.of(), 60), Instant.EPOCH);
+        then(gameProjections).should().save(new GameProjection(gameId, 1, Phase.RESOLUTION));
+    }
+
+    @Test
+    void completionAdvancesALaggingEraWithoutAnOpening() {
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ERA_END)));
+        applier.applyEraResolutionCompleted(new EraResolutionCompletedPayload(gameId, 2, null, List.of()));
+        then(gameProjections).should().save(new GameProjection(gameId, 2, Phase.RESOLUTION));
+    }
+
+    @Test
+    void earlyResolutionCannotBeReopened() {
+        var id = UUID.randomUUID();
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.RESOLUTION)));
+        applier.applyParadoxResolved(new ParadoxResolvedPayload(gameId, 1, id, List.of()));
+        var evidence = new ParadoxClosures().resolve(1, List.of(id));
+        then(gameProjections).should().saveParadoxClosures(gameId, evidence);
+        given(gameProjections.paradoxClosures(gameId)).willReturn(Optional.of(evidence));
+        applier.applyParadoxResolutionPhaseStarted(
+                new ParadoxResolutionPhaseStartedPayload(gameId, 1, List.of(id), List.of(), 60), Instant.EPOCH);
+        then(gameProjections).should(never()).save(any());
+    }
+
+    @Test
+    void completionWithoutEvaluationsClosesPhaseAndBlocksLateStarts() {
+        var id = UUID.randomUUID();
+        var closed = new GameProjection(gameId, 1, Phase.RESOLUTION);
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(
+                        Optional.of(new GameProjection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(id))),
+                        Optional.of(closed));
+        applier.applyEraResolutionCompleted(new EraResolutionCompletedPayload(gameId, 1, null, List.of()));
+        var evidence = new ParadoxClosures().complete(1);
+        then(gameProjections).should().saveParadoxClosures(gameId, evidence);
+        given(gameProjections.paradoxClosures(gameId)).willReturn(Optional.of(evidence));
+        applier.applyParadoxResolutionPhaseStarted(
+                new ParadoxResolutionPhaseStartedPayload(gameId, 1, List.of(id), List.of(), 60), Instant.EPOCH);
+        var saved = ArgumentCaptor.forClass(GameProjection.class);
+        then(gameProjections).should().save(saved.capture());
+        assertThat(saved.getValue()).isEqualTo(closed);
+    }
+
+    @Test
     void applyParadoxResolutionPhaseStarted_opensPhaseWithPendingParadoxIds() {
         var paradox1 = UUID.randomUUID();
         var paradox2 = UUID.randomUUID();
@@ -2288,13 +2344,14 @@ class ProjectionEventApplierTest {
     @Test
     void applyParadoxCascaded_replayedAfterClosure_doesNotReopenPhase() {
         var paradoxId = UUID.randomUUID();
+        var event = UUID.randomUUID();
+        var closed = new GameProjection(gameId, 1, Phase.RESOLUTION);
         given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.RESOLUTION, List.of())));
-
-        applier.applyParadoxCascaded(new ParadoxCascadedPayload(
-                gameId, 1, paradoxId, List.of(paradoxId), UUID.randomUUID(), List.of(), null));
-
-        then(gameProjections).should(never()).save(any());
+                .willReturn(Optional.of(closed), Optional.of(closed.withCascade(event)));
+        var payload = new ParadoxCascadedPayload(gameId, 1, paradoxId, List.of(paradoxId), event, List.of(), null);
+        applier.applyParadoxCascaded(payload);
+        applier.applyParadoxCascaded(payload);
+        then(gameProjections).should().save(closed.withCascade(event));
     }
 
     @Test

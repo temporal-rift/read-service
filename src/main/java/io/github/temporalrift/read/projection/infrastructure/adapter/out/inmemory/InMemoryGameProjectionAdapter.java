@@ -11,6 +11,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
+import io.github.temporalrift.read.projection.domain.model.ParadoxClosures;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
 import io.github.temporalrift.read.shared.inmemory.InMemoryDatabase;
@@ -24,11 +25,23 @@ class InMemoryGameProjectionAdapter implements GameProjectionRepository {
     private static final RowKey PROJECTION = RowKey.of("projection");
 
     private final Table<UUID, GameProjection> projections;
+    private final Table<UUID, ParadoxClosures> closures;
     private final Table<UUID, ObjectiveBoard> objectives;
 
     InMemoryGameProjectionAdapter(InMemoryDatabase database) {
         this.projections = database.table("game_projection", false);
+        this.closures = database.table("paradox_closures", false);
         this.objectives = database.table("objective_board", false);
+    }
+
+    @Override
+    public Optional<ParadoxClosures> paradoxClosures(UUID gameId) {
+        return closures.find(gameId, PROJECTION);
+    }
+
+    @Override
+    public void saveParadoxClosures(UUID gameId, ParadoxClosures value) {
+        closures.put(gameId, PROJECTION, value);
     }
 
     @Override
@@ -47,14 +60,18 @@ class InMemoryGameProjectionAdapter implements GameProjectionRepository {
         if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             projections.lock(gameId, PROJECTION);
         }
-        return projections.find(gameId, PROJECTION);
+        return projections
+                .find(gameId, PROJECTION)
+                .map(view -> paradoxClosures(gameId).map(view::reconcile).orElse(view));
     }
 
     @Override
     public Optional<GameProjection> findByGameIdForUpdate(UUID gameId) {
         projections.lock(gameId, PROJECTION);
         projections.putIfAbsent(gameId, PROJECTION, anchor(gameId));
-        return projections.find(gameId, PROJECTION);
+        return projections
+                .find(gameId, PROJECTION)
+                .map(view -> paradoxClosures(gameId).map(view::reconcile).orElse(view));
     }
 
     @Override

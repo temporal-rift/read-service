@@ -41,6 +41,7 @@
     <include file="db/changelog/projection/024-era-standings-and-victory-rules.xml"/>
 
     <include file="db/changelog/projection/025-create-round-plan-projections.xml"/>
+    <include file="db/changelog/projection/026-paradox-closures.xml"/>
 
     <!-- Simulation: execution context of an isolated simulation deployment -->
     <include file="db/changelog/simulation/001-create-simulation-execution.xml"/>
