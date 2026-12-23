@@ -32,6 +32,7 @@ class JpaGameChainAdapter implements GameChainRepository {
             entity.setChainId(chain.chainId());
             entity.setStatus(chain.status());
             entity.setLength(chain.length());
+            entity.setRevision(chain.revision());
             entity.setPendingLink(chain.pendingLink());
             entity.setConfirmedEventIds(chain.confirmedEventIds());
         } else {

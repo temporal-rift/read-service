@@ -33,6 +33,13 @@ class GameChainEntity {
     @Column(name = "length", nullable = false)
     private int length;
 
+    @Column(name = "chain_revision")
+    private Long revision;
+
+    void setRevision(Long revision) {
+        this.revision = revision;
+    }
+
     @Column(name = "pending_event_id")
     private UUID pendingEventId;
 
@@ -63,13 +70,15 @@ class GameChainEntity {
     }
 
     static GameChainEntity fromDomain(GameChain domain) {
-        return new GameChainEntity(
+        var entity = new GameChainEntity(
                 domain.gameId(),
                 domain.chainId(),
                 domain.status(),
                 domain.length(),
                 domain.pendingLink(),
                 domain.confirmedEventIds());
+        entity.setRevision(domain.revision());
+        return entity;
     }
 
     GameChain toDomain() {
@@ -80,7 +89,8 @@ class GameChainEntity {
                 ChainStatus.valueOf(status),
                 length,
                 pending,
-                confirmedEventIds == null ? List.of() : List.copyOf(confirmedEventIds));
+                confirmedEventIds == null ? List.of() : List.copyOf(confirmedEventIds),
+                revision);
     }
 
     void setChainId(UUID chainId) {

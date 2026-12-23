@@ -46,4 +46,5 @@
     <!-- Simulation: execution context of an isolated simulation deployment -->
     <include file="db/changelog/simulation/001-create-simulation-execution.xml"/>
 
+    <include file="db/changelog/projection/027-chain-revision.xml"/>
 </databaseChangeLog>

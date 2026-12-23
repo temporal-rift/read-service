@@ -16,7 +16,17 @@ public record GameChain(
         ChainStatus status,
         int length,
         PendingLink pendingLink,
-        List<UUID> confirmedEventIds) {
+        List<UUID> confirmedEventIds,
+        Long revision) {
+    public GameChain(
+            UUID gameId,
+            UUID chainId,
+            ChainStatus status,
+            int length,
+            PendingLink pendingLink,
+            List<UUID> confirmedEventIds) {
+        this(gameId, chainId, status, length, pendingLink, confirmedEventIds, null);
+    }
 
     public GameChain {
         Objects.requireNonNull(gameId, "gameId must not be null");
@@ -42,7 +52,7 @@ public record GameChain(
 
     /** The same chain with the given pending link, or with none. */
     public GameChain withPendingLink(PendingLink link) {
-        return new GameChain(gameId, chainId, status, length, link, confirmedEventIds);
+        return new GameChain(gameId, chainId, status, length, link, confirmedEventIds, revision);
     }
 
     /** The current-era event and outcome a Thread named and the chain has not yet confirmed. */

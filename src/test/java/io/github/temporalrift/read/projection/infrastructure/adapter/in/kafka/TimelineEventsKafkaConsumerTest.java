@@ -199,7 +199,7 @@ class TimelineEventsKafkaConsumerTest {
     void handle_chainLinkThreaded_dispatchesTheGeneratedPayload() {
         var eventId = UUID.randomUUID();
         var payload = new ChainLinkThreadedPayload(
-                UUID.randomUUID(), 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+                null, UUID.randomUUID(), 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         var message = MessageBuilder.withPayload((Object) payload)
                 .setHeader("eventId", eventId.toString())
                 .setHeader("eventType", "ChainLinkThreaded")
@@ -218,6 +218,7 @@ class TimelineEventsKafkaConsumerTest {
     void handle_chainLinkInvalidated_dispatchesTheGeneratedPayload() {
         var eventId = UUID.randomUUID();
         var payload = new ChainLinkInvalidatedPayload(
+                null,
                 UUID.randomUUID(),
                 2,
                 UUID.randomUUID(),
@@ -288,6 +289,7 @@ class TimelineEventsKafkaConsumerTest {
     void handle_chainLinkAdded_dispatchesTheGeneratedPayload() {
         var eventId = UUID.randomUUID();
         var payload = new ChainLinkAddedPayload(
+                null,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -312,7 +314,8 @@ class TimelineEventsKafkaConsumerTest {
     @Test
     void handle_chainCompleted_dispatchesTheGeneratedPayload() {
         var eventId = UUID.randomUUID();
-        var payload = new ChainCompletedPayload(UUID.randomUUID(), 1, UUID.randomUUID(), UUID.randomUUID(), List.of());
+        var payload =
+                new ChainCompletedPayload(null, UUID.randomUUID(), 1, UUID.randomUUID(), UUID.randomUUID(), List.of());
         var message = MessageBuilder.withPayload((Object) payload)
                 .setHeader("eventId", eventId.toString())
                 .setHeader("eventType", "ChainCompleted")
@@ -330,7 +333,7 @@ class TimelineEventsKafkaConsumerTest {
     void handle_chainBroken_dispatchesTheGeneratedPayload() {
         var eventId = UUID.randomUUID();
         var payload = new ChainBrokenPayload(
-                UUID.randomUUID(), 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 2);
+                null, UUID.randomUUID(), 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 2);
         var message = MessageBuilder.withPayload((Object) payload)
                 .setHeader("eventId", eventId.toString())
                 .setHeader("eventType", "ChainBroken")
@@ -348,6 +351,7 @@ class TimelineEventsKafkaConsumerTest {
     void handle_chainReAnchored_dispatchesTheGeneratedPayload() {
         var eventId = UUID.randomUUID();
         var payload = new ChainReAnchoredPayload(
+                null,
                 UUID.randomUUID(),
                 1,
                 UUID.randomUUID(),

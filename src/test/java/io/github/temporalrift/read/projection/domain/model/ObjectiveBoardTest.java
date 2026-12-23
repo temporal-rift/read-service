@@ -16,6 +16,22 @@ class ObjectiveBoardTest {
     private final ObjectiveBoard board = new ObjectiveBoard().pin(new ObjectiveBoard.Rules(5, 1));
 
     @Test
+    void hiddenClearKeepsItsRevisionWithoutExposingTheActor() {
+        var empty = new ObjectiveBoard.Connection(actor, List.of(), List.of(), List.of(), List.of(), null);
+        var visible = new ObjectiveBoard.Connection(actor, List.of(), List.of(), List.of(), List.of(event), target);
+        board.connect(2, empty, 1L, 3L);
+        board.connect(2, visible, 100L, 2L);
+        board.connect(2, visible, 101L);
+        assertThat(view(2).connection()).isNull();
+        board.connect(2, visible, 0L, 4L);
+        board.connect(2, visible, 99L, 4L);
+        assertThat(view(2).connection()).isEqualTo(visible);
+        board.connect(2, empty, 0L, 5L);
+        assertThat(view(2).connection().matches()).containsExactly(event);
+        assertThat(view(2).connection().pending()).isNull();
+    }
+
+    @Test
     void timelineAheadOfSessionCannotExposeAnotherErasFacts() {
         var opening = new ObjectiveBoard.Opening(event, List.of(new ObjectiveBoard.Outcome(outcome, 65, true)));
         board.openings().put(2, List.of(opening));

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -80,7 +81,7 @@ public record ObjectiveBoard(
             List<UUID> matches,
             Target pending) {}
 
-    public record ConnectionSnapshot(Connection connection, Long offset) {}
+    public record ConnectionSnapshot(Connection connection, Long offset, Long revision) {}
 
     public record Reservation(
             UUID playerId,
@@ -100,25 +101,38 @@ public record ObjectiveBoard(
     public record Mark(UUID playerId, int delta, int total) {}
 
     public void connect(int era, Connection next, Long offset) {
+        connect(era, next, offset, null);
+    }
+
+    public void connect(int era, Connection next, Long offset, Long revision) {
         var previous = connections.get(era);
-        if (previous == null && next.history().isEmpty() && next.active().isEmpty() && next.pending() == null) {
+        if (previous != null && previous.revision() != null) {
+            if (revision == null || revision < previous.revision()) {
+                return;
+            }
+        } else if (previous != null
+                && revision == null
+                && previous.offset() != null
+                && (offset == null || offset <= previous.offset())) {
             return;
         }
-        if (previous == null) {
-            connections.put(era, new ConnectionSnapshot(next, offset));
-        } else if (previous.offset() == null || (offset != null && offset > previous.offset())) {
-            connections.put(
-                    era,
-                    new ConnectionSnapshot(
-                            new Connection(
-                                    next.playerId(),
-                                    next.history(),
-                                    next.active(),
-                                    next.successors(),
-                                    previous.connection().matches(),
-                                    next.pending()),
-                            offset));
+        var prior = previous == null ? null : previous.connection();
+        if (prior == null && next.history().isEmpty() && next.active().isEmpty() && next.pending() == null) {
+            if (revision == null) {
+                return;
+            }
+            next = null;
+        } else if (prior != null) {
+            next = new Connection(
+                    next.playerId(), next.history(), next.active(), next.successors(), prior.matches(), next.pending());
         }
+        if (previous != null && revision != null && revision.equals(previous.revision())) {
+            if (!Objects.equals(next, prior)) {
+                throw new IllegalArgumentException("Conflicting connection revision");
+            }
+            return;
+        }
+        connections.put(era, new ConnectionSnapshot(next, offset, revision));
     }
 
     public void reserve(Reservation next) {

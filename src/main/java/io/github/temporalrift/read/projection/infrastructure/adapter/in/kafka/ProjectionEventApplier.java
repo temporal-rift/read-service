@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -69,11 +70,14 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.E
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ForesightReservationChangedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ForesightWritingStateChangedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeTarget;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxCascadedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxDetectedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxResolutionPhaseStartedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PublicChainState;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PublicChainStatus;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.WeaverConnectionStatePublishedPayload;
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
 import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
@@ -1169,7 +1173,8 @@ class ProjectionEventApplier {
                                         .toList(),
                                 List.copyOf(payload.openingMatchingEventIds()),
                                 pending),
-                        offset));
+                        offset,
+                        payload.connectionRevision()));
     }
 
     private static List<ObjectiveBoard.Link> links(List<ConfirmedConnection> values) {
@@ -1404,6 +1409,18 @@ class ProjectionEventApplier {
             return;
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
+        if (applySnapshot(
+                payload.gameId(),
+                payload.chainId(),
+                payload.chainState(),
+                existing,
+                state -> state.length() == payload.chainLength()
+                        && state.length() > 0
+                        && state.confirmedEventIds().getLast().equals(payload.linkedEventId())
+                        && state.status() != PublicChainStatus.BROKEN
+                        && state.pendingLink() == null)) {
+            return;
+        }
         if (isStaleChainMessage(existing, payload.chainId())) {
             log.warn("ChainLinkAdded for resolved chain {} in game {} — skipping", payload.chainId(), payload.gameId());
             return;
@@ -1439,6 +1456,18 @@ class ProjectionEventApplier {
             return;
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
+        if (applySnapshot(
+                payload.gameId(),
+                payload.chainId(),
+                payload.chainState(),
+                existing,
+                state -> state.status() == PublicChainStatus.COMPLETED
+                        && state.confirmedEventIds()
+                                .equals(payload.links().stream()
+                                        .map(ChainCompletedChainLink::eventId)
+                                        .toList()))) {
+            return;
+        }
         if (isStaleChainMessage(existing, payload.chainId())) {
             log.warn("ChainCompleted for resolved chain {} in game {} — skipping", payload.chainId(), payload.gameId());
             return;
@@ -1469,6 +1498,16 @@ class ProjectionEventApplier {
             return;
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
+        if (applySnapshot(
+                payload.gameId(),
+                payload.chainId(),
+                payload.chainState(),
+                existing,
+                state -> state.length() == payload.chainLength()
+                        && new OutcomeTarget(payload.linkedEventId(), payload.linkedOutcomeId())
+                                .equals(state.pendingLink()))) {
+            return;
+        }
         if (isStaleChainMessage(existing, payload.chainId())) {
             log.warn(
                     "ChainReAnchored for resolved chain {} in game {} — skipping", payload.chainId(), payload.gameId());
@@ -1515,6 +1554,14 @@ class ProjectionEventApplier {
             return;
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
+        if (applySnapshot(
+                payload.gameId(),
+                payload.chainId(),
+                payload.chainState(),
+                existing,
+                state -> new OutcomeTarget(payload.eventId(), payload.outcomeId()).equals(state.pendingLink()))) {
+            return;
+        }
         if (!isSameChain(existing, payload.chainId()) || isStaleChainMessage(existing, payload.chainId())) {
             return;
         }
@@ -1534,6 +1581,14 @@ class ProjectionEventApplier {
             return;
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
+        if (applySnapshot(
+                payload.gameId(),
+                payload.chainId(),
+                payload.chainState(),
+                existing,
+                state -> state.length() == payload.chainLength() && state.pendingLink() == null)) {
+            return;
+        }
         if (!isSameChain(existing, payload.chainId())
                 || isStaleChainMessage(existing, payload.chainId())
                 || !namesPendingLink(existing.get(), payload)) {
@@ -1558,6 +1613,15 @@ class ProjectionEventApplier {
             return;
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
+        if (applySnapshot(
+                payload.gameId(),
+                payload.chainId(),
+                payload.chainState(),
+                existing,
+                state ->
+                        state.status() == PublicChainStatus.BROKEN && state.length() == payload.chainLengthAtBreak())) {
+            return;
+        }
         if (isStaleChainMessage(existing, payload.chainId())) {
             log.warn("ChainBroken for resolved chain {} in game {} — skipping", payload.chainId(), payload.gameId());
             return;
@@ -1574,6 +1638,46 @@ class ProjectionEventApplier {
                                 ChainStatus.BROKEN,
                                 payload.chainLengthAtBreak(),
                                 confirmed));
+    }
+
+    private boolean applySnapshot(
+            UUID gameId,
+            UUID chainId,
+            PublicChainState state,
+            Optional<GameChain> previous,
+            Predicate<PublicChainState> consistent) {
+        var revision = previous.map(GameChain::revision).orElse(null);
+        if (state == null) {
+            return revision != null;
+        }
+        if (revision != null && state.revision() < revision) {
+            return true;
+        }
+        if (!chainId.equals(state.chainId())
+                || state.revision() < 1
+                || state.confirmedEventIds().stream().distinct().count() != state.length()
+                || state.length() != state.confirmedEventIds().size()
+                || (state.pendingLink() != null && state.status() != PublicChainStatus.ACTIVE)
+                || !consistent.test(state)) {
+            throw new IllegalArgumentException("Inconsistent public chain state");
+        }
+        var link = state.pendingLink();
+        var next = new GameChain(
+                gameId,
+                chainId,
+                ChainStatus.valueOf(state.status().name()),
+                state.length(),
+                link == null ? null : new GameChain.PendingLink(link.eventId(), link.outcomeId()),
+                state.confirmedEventIds(),
+                state.revision());
+        if (revision != null && state.revision() == revision) {
+            if (!next.equals(previous.orElseThrow())) {
+                throw new IllegalArgumentException("Conflicting chain revision");
+            }
+        } else {
+            stores.gameChains().save(gameId, next);
+        }
+        return true;
     }
 
     /** Appends {@code linkedEventId} to the confirmed link events unless it is already there. */
