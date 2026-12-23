@@ -1,6 +1,7 @@
 package io.github.temporalrift.read.projection.domain.model;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -35,6 +36,26 @@ public record GameProjection(
         pendingParadoxIds = List.copyOf(pendingParadoxIds);
         affectedEventIds = List.copyOf(affectedEventIds);
         cascadedEventIds = cascadedEventIds == null ? List.of() : List.copyOf(cascadedEventIds);
+    }
+
+    /** Late cascade detail updates history without moving the phase or its timer. */
+    public GameProjection withCascade(UUID eventId) {
+        var history = new ArrayList<>(cascadedEventIds);
+        history.add(eventId);
+        return new GameProjection(
+                gameId,
+                eraNumber,
+                phase,
+                pendingParadoxIds,
+                lastRoundSummary,
+                currentRoundNumber,
+                actionRoundExpiresAt,
+                paradoxResolutionExpiresAt,
+                revision,
+                lastUpdatedAt,
+                affectedEventIds,
+                history,
+                actionMode);
     }
 
     public GameProjection(UUID gameId, int eraNumber, Phase phase) {

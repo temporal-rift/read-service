@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
+import io.github.temporalrift.read.projection.domain.model.ParadoxClosures;
 
 public interface GameProjectionRepository {
 
@@ -15,6 +16,10 @@ public interface GameProjectionRepository {
      * serializes cross-topic writers that arrive before {@code GameStarted} creates the normal projection.
      */
     Optional<GameProjection> findByGameIdForUpdate(UUID gameId);
+
+    Optional<ParadoxClosures> paradoxClosures(UUID gameId);
+
+    void saveParadoxClosures(UUID gameId, ParadoxClosures closures);
 
     void save(GameProjection gameProjection);
 

@@ -13,12 +13,28 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
+import io.github.temporalrift.read.projection.domain.model.ParadoxClosures;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
 
 public abstract class GameProjectionContract extends PortContract {
 
     protected abstract GameProjectionRepository port();
+
+    @Test
+    void terminalEvidenceSurvivesASeparateTransaction() {
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var closed = new ParadoxClosures().resolve(1, List.of(first)).complete(2);
+        inTransaction(() -> {
+            port().findByGameIdForUpdate(gameId);
+            port().saveParadoxClosures(gameId, closed);
+        });
+        var restored = inTransaction(() -> port().paradoxClosures(gameId)).orElseThrow();
+        assertThat(restored.pending(1, List.of(first, second))).containsExactly(second);
+        assertThat(restored.pending(2, List.of(first, second))).isEmpty();
+        assertThat(restored.pending(3, List.of(first, second))).containsExactly(first, second);
+    }
 
     @Test
     void anUnknownGameHasNoProjection() {
