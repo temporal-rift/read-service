@@ -81,7 +81,14 @@ public record ObjectiveBoard(
             List<UUID> matches,
             Target pending) {}
 
-    public record ConnectionSnapshot(Connection connection, Long offset, Long revision) {}
+    public record ConnectionSnapshot(Connection connection, Long offset, Long revision) {
+        boolean rejects(Long incomingOffset, Long incomingRevision) {
+            if (revision != null) {
+                return incomingRevision == null || incomingRevision < revision;
+            }
+            return incomingRevision == null && offset != null && (incomingOffset == null || incomingOffset <= offset);
+        }
+    }
 
     public record Reservation(
             UUID playerId,
@@ -106,14 +113,7 @@ public record ObjectiveBoard(
 
     public void connect(int era, Connection next, Long offset, Long revision) {
         var previous = connections.get(era);
-        if (previous != null && previous.revision() != null) {
-            if (revision == null || revision < previous.revision()) {
-                return;
-            }
-        } else if (previous != null
-                && revision == null
-                && previous.offset() != null
-                && (offset == null || offset <= previous.offset())) {
+        if (previous != null && previous.rejects(offset, revision)) {
             return;
         }
         var prior = previous == null ? null : previous.connection();
