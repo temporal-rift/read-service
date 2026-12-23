@@ -98,7 +98,10 @@ class GetPlayerGameStateQueryHandler implements GetPlayerGameStateUseCase {
                 activeEvents,
                 gameProjection.lastRoundSummary(),
                 myJammedUntilRound,
-                stores.gameChains().findByGameId(gameId).orElse(null),
+                stores.gameChains()
+                        .findByGameId(gameId)
+                        .map(chain -> chain.visibleIn(gameProjection))
+                        .orElse(null),
                 gameProjection.revision(),
                 gameProjection.lastUpdatedAt(),
                 // The paradox phase carries no round of its own; the last open action round stays the

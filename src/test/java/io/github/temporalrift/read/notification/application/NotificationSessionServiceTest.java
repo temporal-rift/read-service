@@ -65,7 +65,9 @@ class NotificationSessionServiceTest {
         var game = UUID.randomUUID();
         var player = UUID.randomUUID();
         var delivery = mock(NotificationDeliveryPort.class);
-        var chain = new GameChain(game, UUID.randomUUID(), ChainStatus.ACTIVE, 1, null, List.of(UUID.randomUUID()), 7L);
+        var pending = new GameChain.PendingLink(UUID.randomUUID(), UUID.randomUUID(), 1);
+        var chain =
+                new GameChain(game, UUID.randomUUID(), ChainStatus.ACTIVE, 1, pending, List.of(UUID.randomUUID()), 7L);
         var result = new GetPlayerGameStateUseCase.Result(
                 game,
                 1,
@@ -87,7 +89,12 @@ class NotificationSessionServiceTest {
         var payload = message.getValue().payload();
         assertThat(payload.has("revision")).isTrue();
         assertThat(payload.get("chain").propertyNames())
-                .containsExactlyInAnyOrder("status", "length", "pendingLink", "confirmedEventIds");
+                .containsExactlyInAnyOrder("gameId", "chainId", "status", "length", "pendingLink", "confirmedEventIds");
+        assertThat(payload.get("chain").get("gameId").asString()).isEqualTo(game.toString());
+        assertThat(payload.get("chain").get("chainId").asString())
+                .isEqualTo(chain.chainId().toString());
+        assertThat(payload.get("chain").get("pendingLink").propertyNames())
+                .containsExactlyInAnyOrder("eventId", "outcomeId");
         assertThat(payload.get("chain").get("length").asInt()).isOne();
     }
 

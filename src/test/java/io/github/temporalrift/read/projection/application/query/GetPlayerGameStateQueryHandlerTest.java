@@ -517,6 +517,29 @@ class GetPlayerGameStateQueryHandlerTest {
     }
 
     @Test
+    void pendingTargetVisibilityTracksTheGameEraWithoutReplayingTheThread() {
+        var target = new GameChain.PendingLink(UUID.randomUUID(), UUID.randomUUID(), 2);
+        var chain =
+                new GameChain(gameId, UUID.randomUUID(), ChainStatus.ACTIVE, 1, target, List.of(UUID.randomUUID()), 7L);
+        given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
+                .willReturn(Optional.of(new PlayerGameState(gameId, playerId, null, List.of())));
+        var historical = chain.withPendingLink(new GameChain.PendingLink(target.eventId(), target.outcomeId()));
+        assertThat(historical.visibleIn(new GameProjection(gameId, 3, Phase.ACTION_ROUND_1)))
+                .isEqualTo(chain.withPendingLink(null));
+        given(gameChains.findByGameId(gameId)).willReturn(Optional.of(chain));
+        given(gameProjections.findByGameId(gameId))
+                .willReturn(
+                        Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)),
+                        Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_1)),
+                        Optional.of(new GameProjection(gameId, 2, Phase.ERA_END)),
+                        Optional.of(new GameProjection(gameId, 3, Phase.ACTION_ROUND_1)));
+        assertThat(handler.get(gameId, playerId).chain()).isEqualTo(chain.withPendingLink(null));
+        assertThat(handler.get(gameId, playerId).chain()).isEqualTo(chain);
+        assertThat(handler.get(gameId, playerId).chain()).isEqualTo(chain.withPendingLink(null));
+        assertThat(handler.get(gameId, playerId).chain()).isEqualTo(chain.withPendingLink(null));
+    }
+
+    @Test
     void get_participantIncludesTheGameWideChainState() {
         var chainId = UUID.randomUUID();
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))

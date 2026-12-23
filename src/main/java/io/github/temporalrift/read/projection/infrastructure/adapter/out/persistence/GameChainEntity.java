@@ -46,6 +46,9 @@ class GameChainEntity {
     @Column(name = "pending_outcome_id")
     private UUID pendingOutcomeId;
 
+    @Column(name = "pending_era_number")
+    private Integer pendingEraNumber;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "game_chain_confirmed_event", joinColumns = @JoinColumn(name = "game_chain_id"))
     @Column(name = "event_id", nullable = false)
@@ -82,7 +85,9 @@ class GameChainEntity {
     }
 
     GameChain toDomain() {
-        var pending = pendingEventId == null ? null : new GameChain.PendingLink(pendingEventId, pendingOutcomeId);
+        var pending = pendingEventId == null
+                ? null
+                : new GameChain.PendingLink(pendingEventId, pendingOutcomeId, pendingEraNumber);
         return new GameChain(
                 gameId,
                 chainId,
@@ -107,6 +112,7 @@ class GameChainEntity {
 
     void setPendingLink(GameChain.PendingLink pendingLink) {
         this.pendingEventId = pendingLink == null ? null : pendingLink.eventId();
+        this.pendingEraNumber = pendingLink == null ? null : pendingLink.eraNumber();
         this.pendingOutcomeId = pendingLink == null ? null : pendingLink.outcomeId();
     }
 

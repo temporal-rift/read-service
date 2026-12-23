@@ -1404,16 +1404,18 @@ class ProjectionEventApplier {
     // is rejected once that chain is terminal, and ChainLinkAdded is additionally rejected when its
     // chainLength does not exceed the tracked length — guards a message with no eraNumber to key staleness on.
     void applyChainLinkAdded(ChainLinkAddedPayload payload) {
-        if (lockGame(payload.gameId()).phase() == Phase.GAME_ENDED) {
+        var game = lockGame(payload.gameId());
+        if (game.phase() == Phase.GAME_ENDED) {
             log.warn("ChainLinkAdded for ended game {} — skipping", payload.gameId());
             return;
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
         if (applySnapshot(
-                payload.gameId(),
+                game,
                 payload.chainId(),
                 payload.chainState(),
                 existing,
+                null,
                 state -> state.length() == payload.chainLength()
                         && state.length() > 0
                         && state.confirmedEventIds().getLast().equals(payload.linkedEventId())
@@ -1451,16 +1453,18 @@ class ProjectionEventApplier {
     }
 
     void applyChainCompleted(ChainCompletedPayload payload) {
-        if (lockGame(payload.gameId()).phase() == Phase.GAME_ENDED) {
+        var game = lockGame(payload.gameId());
+        if (game.phase() == Phase.GAME_ENDED) {
             log.warn("ChainCompleted for ended game {} — skipping", payload.gameId());
             return;
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
         if (applySnapshot(
-                payload.gameId(),
+                game,
                 payload.chainId(),
                 payload.chainState(),
                 existing,
+                null,
                 state -> state.status() == PublicChainStatus.COMPLETED
                         && state.confirmedEventIds()
                                 .equals(payload.links().stream()
@@ -1500,11 +1504,11 @@ class ProjectionEventApplier {
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
         if (applySnapshot(
-                payload.gameId(),
+                game,
                 payload.chainId(),
                 payload.chainState(),
                 existing,
-                payload.eraNumber() < game.eraNumber(),
+                payload.eraNumber(),
                 state -> state.length() == payload.chainLength()
                         && new OutcomeTarget(payload.linkedEventId(), payload.linkedOutcomeId())
                                 .equals(state.pendingLink()))) {
@@ -1557,11 +1561,11 @@ class ProjectionEventApplier {
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
         if (applySnapshot(
-                payload.gameId(),
+                game,
                 payload.chainId(),
                 payload.chainState(),
                 existing,
-                payload.eraNumber() < game.eraNumber(),
+                payload.eraNumber(),
                 state -> new OutcomeTarget(payload.eventId(), payload.outcomeId()).equals(state.pendingLink()))) {
             return;
         }
@@ -1579,16 +1583,18 @@ class ProjectionEventApplier {
     // clears only the link it names, so a late invalidation of an earlier link never removes the pending
     // link a later Thread set.
     void applyChainLinkInvalidated(ChainLinkInvalidatedPayload payload) {
-        if (lockGame(payload.gameId()).phase() == Phase.GAME_ENDED) {
+        var game = lockGame(payload.gameId());
+        if (game.phase() == Phase.GAME_ENDED) {
             log.warn("ChainLinkInvalidated for ended game {} — skipping", payload.gameId());
             return;
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
         if (applySnapshot(
-                payload.gameId(),
+                game,
                 payload.chainId(),
                 payload.chainState(),
                 existing,
+                null,
                 state -> state.status() == PublicChainStatus.ACTIVE
                         && state.length() == payload.chainLength()
                         && state.pendingLink() == null)) {
@@ -1613,16 +1619,18 @@ class ProjectionEventApplier {
     }
 
     void applyChainBroken(ChainBrokenPayload payload) {
-        if (lockGame(payload.gameId()).phase() == Phase.GAME_ENDED) {
+        var game = lockGame(payload.gameId());
+        if (game.phase() == Phase.GAME_ENDED) {
             log.warn("ChainBroken for ended game {} — skipping", payload.gameId());
             return;
         }
         var existing = stores.gameChains().findByGameId(payload.gameId());
         if (applySnapshot(
-                payload.gameId(),
+                game,
                 payload.chainId(),
                 payload.chainState(),
                 existing,
+                null,
                 state ->
                         state.status() == PublicChainStatus.BROKEN && state.length() == payload.chainLengthAtBreak())) {
             return;
@@ -1650,20 +1658,11 @@ class ProjectionEventApplier {
      * can advance the projection, including across chain replacements and consumer restarts.
      */
     private boolean applySnapshot(
-            UUID gameId,
+            GameProjection game,
             UUID chainId,
             PublicChainState state,
             Optional<GameChain> previous,
-            Predicate<PublicChainState> consistent) {
-        return applySnapshot(gameId, chainId, state, previous, false, consistent);
-    }
-
-    private boolean applySnapshot(
-            UUID gameId,
-            UUID chainId,
-            PublicChainState state,
-            Optional<GameChain> previous,
-            boolean settled,
+            Integer targetEra,
             Predicate<PublicChainState> consistent) {
         var revision = previous.map(GameChain::revision).orElse(null);
         if (state == null) {
@@ -1673,24 +1672,42 @@ class ProjectionEventApplier {
             return true;
         }
         validateChainSnapshot(chainId, state, consistent);
-        var link = settled ? null : state.pendingLink();
-        var next = new GameChain(
-                gameId,
+        var link = state.pendingLink();
+        var incoming = new GameChain(
+                game.gameId(),
                 chainId,
                 ChainStatus.valueOf(state.status().name()),
                 state.length(),
-                link == null ? null : new GameChain.PendingLink(link.eventId(), link.outcomeId()),
+                link == null ? null : new GameChain.PendingLink(link.eventId(), link.outcomeId(), targetEra),
                 state.confirmedEventIds(),
                 state.revision());
+        var next = targetEra != null && isSupersededOrGameEnded(targetEra, game)
+                ? incoming.withPendingLink(null)
+                : incoming;
         if (revision != null && state.revision() == revision) {
             var current = previous.orElseThrow();
-            if (!next.equals(settled ? current.withPendingLink(null) : current)) {
-                throw new IllegalArgumentException("Conflicting chain revision");
+            if (next.equals(current)) {
+                return true;
             }
-        } else {
-            stores.gameChains().save(gameId, next);
+            verifyReplay(current, incoming);
         }
+        stores.gameChains().save(game.gameId(), next);
+        stores.gameProjections().save(game);
         return true;
+    }
+
+    private static void verifyReplay(GameChain current, GameChain incoming) {
+        var pending = current.pendingLink();
+        // A snapshot stored before era tracking can acquire the era only from the same target.
+        if (pending != null && pending.eraNumber() == null && incoming.pendingLink() != null) {
+            current = current.withPendingLink(new GameChain.PendingLink(
+                    pending.eventId(),
+                    pending.outcomeId(),
+                    incoming.pendingLink().eraNumber()));
+        }
+        if (!incoming.equals(current)) {
+            throw new IllegalArgumentException("Conflicting chain revision");
+        }
     }
 
     private static void validateChainSnapshot(
