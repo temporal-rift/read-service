@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -79,9 +78,29 @@ public record ObjectiveBoard(
             List<Link> active,
             List<String> successors,
             List<UUID> matches,
-            Target pending) {}
+            Target pending) {
+        boolean empty() {
+            return history.isEmpty() && active.isEmpty() && pending == null;
+        }
 
-    public record ConnectionSnapshot(Connection connection, Long offset, Long revision) {
+        Connection withMatches(List<UUID> frozen) {
+            return new Connection(playerId, history, active, successors, frozen, pending);
+        }
+    }
+
+    public record ConnectionSnapshot(Connection connection, Long offset, Long revision, List<UUID> receivedMatches) {
+        void verifyReplay(Connection incoming) {
+            var expected = receivedMatches == null && connection != null ? connection.matches() : receivedMatches;
+            if (expected != null && !expected.equals(incoming.matches())) {
+                throw new IllegalArgumentException("Conflicting opening matches at the same revision");
+            }
+            if (connection == null
+                    ? !incoming.empty()
+                    : !connection.equals(incoming.withMatches(connection.matches()))) {
+                throw new IllegalArgumentException("Conflicting connection revision");
+            }
+        }
+
         boolean rejects(Long incomingOffset, Long incomingRevision) {
             if (revision != null) {
                 return incomingRevision == null || incomingRevision < revision;
@@ -112,27 +131,27 @@ public record ObjectiveBoard(
     }
 
     public void connect(int era, Connection next, Long offset, Long revision) {
+        if (revision != null && revision < 1) {
+            throw new IllegalArgumentException("Connection revision must be positive");
+        }
         var previous = connections.get(era);
         if (previous != null && previous.rejects(offset, revision)) {
             return;
         }
+        if (previous != null && revision != null && revision.equals(previous.revision())) {
+            previous.verifyReplay(next);
+            return;
+        }
         var prior = previous == null ? null : previous.connection();
-        if (prior == null && next.history().isEmpty() && next.active().isEmpty() && next.pending() == null) {
+        var visible = prior == null ? next : next.withMatches(prior.matches());
+        if (prior == null && next.empty()) {
             if (revision == null) {
                 return;
             }
-            next = null;
-        } else if (prior != null) {
-            next = new Connection(
-                    next.playerId(), next.history(), next.active(), next.successors(), prior.matches(), next.pending());
+            visible = null;
         }
-        if (previous != null && revision != null && revision.equals(previous.revision())) {
-            if (!Objects.equals(next, prior)) {
-                throw new IllegalArgumentException("Conflicting connection revision");
-            }
-            return;
-        }
-        connections.put(era, new ConnectionSnapshot(next, offset, revision));
+        connections.put(
+                era, new ConnectionSnapshot(visible, offset, revision, revision == null ? null : next.matches()));
     }
 
     public void reserve(Reservation next) {

@@ -22,6 +22,8 @@ import io.github.temporalrift.read.notification.domain.model.NotificationSession
 import io.github.temporalrift.read.notification.domain.port.out.NotificationDeliveryPort;
 import io.github.temporalrift.read.projection.application.port.in.GameProjectionNotReadyException;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
+import io.github.temporalrift.read.projection.domain.model.ChainStatus;
+import io.github.temporalrift.read.projection.domain.model.GameChain;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 
 class NotificationSessionServiceTest {
@@ -56,6 +58,37 @@ class NotificationSessionServiceTest {
         verify(delivery).send(message.capture());
         assertThat(message.getValue().type()).isEqualTo("SNAPSHOT");
         assertThat(message.getValue().payload()).isEqualTo(objectMapper.valueToTree(snapshot));
+    }
+
+    @Test
+    void snapshotKeepsGameRevisionButOmitsChainWatermark() {
+        var game = UUID.randomUUID();
+        var player = UUID.randomUUID();
+        var delivery = mock(NotificationDeliveryPort.class);
+        var chain = new GameChain(game, UUID.randomUUID(), ChainStatus.ACTIVE, 1, null, List.of(UUID.randomUUID()), 7L);
+        var result = new GetPlayerGameStateUseCase.Result(
+                game,
+                1,
+                Phase.RESOLUTION,
+                "WEAVERS",
+                List.of(),
+                null,
+                List.of(),
+                0,
+                List.of(),
+                List.of(),
+                null,
+                null,
+                chain);
+        given(playerGameState.get(game, player)).willReturn(result);
+        service(4).connect("session", game, player, delivery);
+        var message = ArgumentCaptor.forClass(NotificationMessage.class);
+        verify(delivery).send(message.capture());
+        var payload = message.getValue().payload();
+        assertThat(payload.has("revision")).isTrue();
+        assertThat(payload.get("chain").propertyNames())
+                .containsExactlyInAnyOrder("status", "length", "pendingLink", "confirmedEventIds");
+        assertThat(payload.get("chain").get("length").asInt()).isOne();
     }
 
     @Test

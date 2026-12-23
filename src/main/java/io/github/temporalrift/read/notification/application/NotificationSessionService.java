@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import io.github.temporalrift.read.notification.application.port.in.ConnectNotificationSessionUseCase;
 import io.github.temporalrift.read.notification.domain.model.NotificationMessage;
@@ -44,7 +45,11 @@ class NotificationSessionService implements ConnectNotificationSessionUseCase {
         sessions.register(session);
         try {
             var snapshot = playerGameState.get(gameId, playerId);
-            session.activate(new NotificationMessage("SNAPSHOT", null, null, objectMapper.valueToTree(snapshot)));
+            var payload = objectMapper.valueToTree(snapshot);
+            if (payload.get("chain") instanceof ObjectNode chain) {
+                chain.retain("status", "length", "pendingLink", "confirmedEventIds");
+            }
+            session.activate(new NotificationMessage("SNAPSHOT", null, null, payload));
         } catch (GameProjectionNotReadyException _) {
             sessions.unregister(sessionId);
             delivery.retryLater();

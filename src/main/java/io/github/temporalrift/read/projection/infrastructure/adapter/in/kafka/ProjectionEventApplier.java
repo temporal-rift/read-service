@@ -1493,7 +1493,8 @@ class ProjectionEventApplier {
     // the length, nor truncate the confirmed link events, nor overwrite a newer pending link. Confirmed link
     // events stay exactly the tracked ones, truncated to the payload length.
     void applyChainReAnchored(ChainReAnchoredPayload payload) {
-        if (lockGame(payload.gameId()).phase() == Phase.GAME_ENDED) {
+        var game = lockGame(payload.gameId());
+        if (game.phase() == Phase.GAME_ENDED) {
             log.warn("ChainReAnchored for ended game {} — skipping", payload.gameId());
             return;
         }
@@ -1503,6 +1504,7 @@ class ProjectionEventApplier {
                 payload.chainId(),
                 payload.chainState(),
                 existing,
+                payload.eraNumber() < game.eraNumber(),
                 state -> state.length() == payload.chainLength()
                         && new OutcomeTarget(payload.linkedEventId(), payload.linkedOutcomeId())
                                 .equals(state.pendingLink()))) {
@@ -1542,14 +1544,14 @@ class ProjectionEventApplier {
     // Thread for a game with no tracked chain, another chain, or a resolved chain changes nothing. Redelivery stores
     // the same link.
     // A Thread of an earlier era than the game's current one is a record replayed late (for instance from the
-    // dead-letter topic): its link was settled with that era, so it is not stored.
+    // dead-letter topic). Restore revisioned history but never reopen a settled pending target.
     void applyChainLinkThreaded(ChainLinkThreadedPayload payload) {
         var game = lockGame(payload.gameId());
         if (game.phase() == Phase.GAME_ENDED) {
             log.warn("ChainLinkThreaded for ended game {} — skipping", payload.gameId());
             return;
         }
-        if (payload.eraNumber() < game.eraNumber()) {
+        if (payload.chainState() == null && payload.eraNumber() < game.eraNumber()) {
             log.warn("ChainLinkThreaded for past era {} in game {} — skipping", payload.eraNumber(), payload.gameId());
             return;
         }
@@ -1559,6 +1561,7 @@ class ProjectionEventApplier {
                 payload.chainId(),
                 payload.chainState(),
                 existing,
+                payload.eraNumber() < game.eraNumber(),
                 state -> new OutcomeTarget(payload.eventId(), payload.outcomeId()).equals(state.pendingLink()))) {
             return;
         }
@@ -1586,7 +1589,9 @@ class ProjectionEventApplier {
                 payload.chainId(),
                 payload.chainState(),
                 existing,
-                state -> state.length() == payload.chainLength() && state.pendingLink() == null)) {
+                state -> state.status() == PublicChainStatus.ACTIVE
+                        && state.length() == payload.chainLength()
+                        && state.pendingLink() == null)) {
             return;
         }
         if (!isSameChain(existing, payload.chainId())
@@ -1640,11 +1645,25 @@ class ProjectionEventApplier {
                                 confirmed));
     }
 
+    /**
+     * Legacy deltas apply until the first complete revision in a game. From then on only snapshots
+     * can advance the projection, including across chain replacements and consumer restarts.
+     */
     private boolean applySnapshot(
             UUID gameId,
             UUID chainId,
             PublicChainState state,
             Optional<GameChain> previous,
+            Predicate<PublicChainState> consistent) {
+        return applySnapshot(gameId, chainId, state, previous, false, consistent);
+    }
+
+    private boolean applySnapshot(
+            UUID gameId,
+            UUID chainId,
+            PublicChainState state,
+            Optional<GameChain> previous,
+            boolean settled,
             Predicate<PublicChainState> consistent) {
         var revision = previous.map(GameChain::revision).orElse(null);
         if (state == null) {
@@ -1661,7 +1680,7 @@ class ProjectionEventApplier {
                 || !consistent.test(state)) {
             throw new IllegalArgumentException("Inconsistent public chain state");
         }
-        var link = state.pendingLink();
+        var link = settled ? null : state.pendingLink();
         var next = new GameChain(
                 gameId,
                 chainId,
@@ -1671,7 +1690,8 @@ class ProjectionEventApplier {
                 state.confirmedEventIds(),
                 state.revision());
         if (revision != null && state.revision() == revision) {
-            if (!next.equals(previous.orElseThrow())) {
+            var current = previous.orElseThrow();
+            if (!next.equals(settled ? current.withPendingLink(null) : current)) {
                 throw new IllegalArgumentException("Conflicting chain revision");
             }
         } else {
