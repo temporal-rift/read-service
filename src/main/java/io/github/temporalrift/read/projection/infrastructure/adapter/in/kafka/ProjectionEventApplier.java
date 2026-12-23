@@ -1514,6 +1514,9 @@ class ProjectionEventApplier {
                                 .equals(state.pendingLink()))) {
             return;
         }
+        if (isSupersededOrGameEnded(payload.eraNumber(), game)) {
+            return;
+        }
         if (isStaleChainMessage(existing, payload.chainId())) {
             log.warn(
                     "ChainReAnchored for resolved chain {} in game {} — skipping", payload.chainId(), payload.gameId());
@@ -1540,7 +1543,8 @@ class ProjectionEventApplier {
                                 payload.chainId(),
                                 ChainStatus.ACTIVE,
                                 payload.chainLength(),
-                                new GameChain.PendingLink(payload.linkedEventId(), payload.linkedOutcomeId()),
+                                new GameChain.PendingLink(
+                                        payload.linkedEventId(), payload.linkedOutcomeId(), payload.eraNumber()),
                                 confirmed));
     }
 
@@ -1555,7 +1559,7 @@ class ProjectionEventApplier {
             log.warn("ChainLinkThreaded for ended game {} — skipping", payload.gameId());
             return;
         }
-        if (payload.chainState() == null && payload.eraNumber() < game.eraNumber()) {
+        if (payload.chainState() == null && isSupersededOrGameEnded(payload.eraNumber(), game)) {
             log.warn("ChainLinkThreaded for past era {} in game {} — skipping", payload.eraNumber(), payload.gameId());
             return;
         }
@@ -1576,7 +1580,8 @@ class ProjectionEventApplier {
                 .save(
                         payload.gameId(),
                         existing.get()
-                                .withPendingLink(new GameChain.PendingLink(payload.eventId(), payload.outcomeId())));
+                                .withPendingLink(new GameChain.PendingLink(
+                                        payload.eventId(), payload.outcomeId(), payload.eraNumber())));
     }
 
     // The link cleared without confirming: length, status and confirmed link events stay as they are. It

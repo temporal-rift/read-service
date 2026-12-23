@@ -57,7 +57,7 @@ public record GameChain(
 
     /** Game and Timeline events can arrive in either order. Only expose the target during its own era. */
     public GameChain visibleIn(GameProjection game) {
-        if (pendingLink == null || revision == null) {
+        if (pendingLink == null) {
             return this;
         }
         if (pendingLink.eraNumber() == null) {

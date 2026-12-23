@@ -144,6 +144,19 @@ public abstract class GameProjectionContract extends PortContract {
     }
 
     @Test
+    void savingTheUnchangedLockedGameRefreshesItsPersistedMarker() {
+        inTransaction(() -> port().save(projection(gameId, 1, Phase.ERA_START, List.of(), null)));
+        var before = inTransaction(() -> port().findByGameId(gameId)).orElseThrow();
+        inTransaction(() -> {
+            var locked = port().findByGameIdForUpdate(gameId).orElseThrow();
+            port().save(locked);
+        });
+        var after = inTransaction(() -> port().findByGameId(gameId)).orElseThrow();
+        assertThat(after.revision()).isEqualTo(before.revision() + 1);
+        assertThat(after.lastUpdatedAt()).isAfterOrEqualTo(before.lastUpdatedAt());
+    }
+
+    @Test
     void everySaveAdvancesTheRevision() {
         inTransaction(() -> port().save(projection(gameId, 1, Phase.ERA_START, List.of(), null)));
 
