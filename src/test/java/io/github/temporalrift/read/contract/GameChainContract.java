@@ -21,6 +21,18 @@ public abstract class GameChainContract extends PortContract {
     }
 
     @Test
+    void replacementKeepsTheGameWideRevisionAndDropsTheOldTarget() {
+        var link = new GameChain.PendingLink(UUID.randomUUID(), UUID.randomUUID());
+        var first = new GameChain(gameId, UUID.randomUUID(), ChainStatus.ACTIVE, 0, link, List.of(), 4L);
+        inTransaction(() -> port().save(gameId, first));
+        assertThat(inTransaction(() -> port().findByGameId(gameId))).contains(first);
+        var replacement =
+                new GameChain(gameId, UUID.randomUUID(), ChainStatus.ACTIVE, 1, null, List.of(UUID.randomUUID()), 7L);
+        inTransaction(() -> port().save(gameId, replacement));
+        assertThat(inTransaction(() -> port().findByGameId(gameId))).contains(replacement);
+    }
+
+    @Test
     void aSavedChainIsReplacedByTheNextSave() {
         var chainId = UUID.randomUUID();
         inTransaction(() -> port().save(gameId, new GameChain(gameId, chainId, ChainStatus.ACTIVE, 1)));

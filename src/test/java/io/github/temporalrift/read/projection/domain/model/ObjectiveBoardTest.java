@@ -1,11 +1,13 @@
 package io.github.temporalrift.read.projection.domain.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 class ObjectiveBoardTest {
     private final UUID game = UUID.randomUUID();
@@ -14,6 +16,51 @@ class ObjectiveBoardTest {
     private final UUID outcome = UUID.randomUUID();
     private final ObjectiveBoard.Target target = new ObjectiveBoard.Target(event, outcome);
     private final ObjectiveBoard board = new ObjectiveBoard().pin(new ObjectiveBoard.Rules(5, 1));
+
+    @Test
+    void firstRevisionReplacesLegacyOffsetButPreservesOpeningAndChecksRawReplay() {
+        var initial = new ObjectiveBoard.Connection(actor, List.of(), List.of(), List.of(), List.of(event), target);
+        var update = new ObjectiveBoard.Connection(actor, List.of(), List.of(), List.of(), List.of(), target);
+        board.connect(2, initial, 100L);
+        board.connect(2, update, 1L, 1L);
+        board.connect(2, update, 2L, 1L);
+        assertThatThrownBy(() -> board.connect(2, initial, 3L, 1L)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(view(2).connection().matches()).containsExactly(event);
+        assertThat(board.connections().get(2).offset()).isEqualTo(1L);
+    }
+
+    @Test
+    void invalidRevisionsNeverEstablishAHiddenWatermark() {
+        var clear = new ObjectiveBoard.Connection(actor, List.of(), List.of(), List.of(), List.of(), null);
+        for (long revision : List.of(0L, -1L)) {
+            assertThatThrownBy(() -> board.connect(2, clear, 1L, revision))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(board.connections()).isEmpty();
+        board.connect(2, clear, 1L, 2L);
+        var json = new ObjectMapper();
+        var restored = json.readValue(json.writeValueAsBytes(board), ObjectiveBoard.class);
+        restored.connect(
+                2, new ObjectiveBoard.Connection(actor, List.of(), List.of(), List.of(), List.of(), target), 99L);
+        assertThat(restored.connections().get(2).connection()).isNull();
+        assertThat(restored.connections().get(2).revision()).isEqualTo(2L);
+    }
+
+    @Test
+    void hiddenClearKeepsItsRevisionWithoutExposingTheActor() {
+        var empty = new ObjectiveBoard.Connection(actor, List.of(), List.of(), List.of(), List.of(), null);
+        var visible = new ObjectiveBoard.Connection(actor, List.of(), List.of(), List.of(), List.of(event), target);
+        board.connect(2, empty, 1L, 3L);
+        board.connect(2, visible, 100L, 2L);
+        board.connect(2, visible, 101L);
+        assertThat(view(2).connection()).isNull();
+        board.connect(2, visible, 0L, 4L);
+        board.connect(2, visible, 99L, 4L);
+        assertThat(view(2).connection()).isEqualTo(visible);
+        board.connect(2, empty, 0L, 5L);
+        assertThat(view(2).connection().matches()).containsExactly(event);
+        assertThat(view(2).connection().pending()).isNull();
+    }
 
     @Test
     void timelineAheadOfSessionCannotExposeAnotherErasFacts() {

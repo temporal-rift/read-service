@@ -26,6 +26,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.json.JsonMapper;
 
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionFamily;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundStartedPayload;
@@ -96,6 +97,7 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.C
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainReAnchoredPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.EraResolutionCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeAppliedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.OutcomeTarget;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxCascadedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxDetectedParadox;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxDetectedPayload;
@@ -103,6 +105,8 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.P
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ParadoxResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedOutcomeState;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedPayload;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PublicChainState;
+import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PublicChainStatus;
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
 import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
 import io.github.temporalrift.read.projection.domain.model.CarryOverState;
@@ -1223,6 +1227,214 @@ class ProjectionEventApplierTest {
     }
 
     @Test
+    void pastThreadRestoresHistoryWithoutReopeningItsTarget() {
+        var chain = UUID.randomUUID();
+        var confirmed = UUID.randomUUID();
+        var target = new OutcomeTarget(UUID.randomUUID(), UUID.randomUUID());
+        var state = new PublicChainState(8, chain, PublicChainStatus.ACTIVE, 1, List.of(confirmed), target);
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 3, Phase.ACTION_ROUND_1)));
+        var restored = new GameChain(gameId, chain, ChainStatus.ACTIVE, 1, null, List.of(confirmed), 8L);
+        given(gameChains.findByGameId(gameId)).willReturn(Optional.empty(), Optional.of(restored));
+        var player = UUID.randomUUID();
+        applier.applyChainLinkThreaded(
+                new ChainLinkThreadedPayload(state, gameId, 2, chain, player, target.eventId(), target.outcomeId()));
+        then(gameChains).should().save(gameId, restored);
+        var invalidated = new PublicChainState(9, chain, PublicChainStatus.ACTIVE, 1, List.of(confirmed), null);
+        applier.applyChainLinkInvalidated(new ChainLinkInvalidatedPayload(
+                invalidated, gameId, 2, chain, player, target.eventId(), target.outcomeId(), 1, null));
+        then(gameChains)
+                .should()
+                .save(gameId, new GameChain(gameId, chain, ChainStatus.ACTIVE, 1, null, List.of(confirmed), 9L));
+    }
+
+    @Test
+    void legacyThreadAppliesUntilFirstSnapshotAndStaysIgnoredAfterReload() {
+        var chain = UUID.randomUUID();
+        var player = UUID.randomUUID();
+        var target = new GameChain.PendingLink(UUID.randomUUID(), UUID.randomUUID());
+        var legacy = new GameChain(gameId, chain, ChainStatus.ACTIVE, 0);
+        var cleared = new GameChain(gameId, chain, ChainStatus.ACTIVE, 0, null, List.of(), 1L);
+        var json = JsonMapper.builder().build();
+        var restored = json.readValue(json.writeValueAsBytes(cleared), GameChain.class);
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.RESOLUTION)));
+        given(gameChains.findByGameId(gameId))
+                .willReturn(Optional.of(legacy), Optional.of(legacy.withPendingLink(target)), Optional.of(restored));
+        var thread = new ChainLinkThreadedPayload(null, gameId, 1, chain, player, target.eventId(), target.outcomeId());
+        var snapshot = new PublicChainState(1, chain, PublicChainStatus.ACTIVE, 0, List.of(), null);
+        var clear = new ChainLinkInvalidatedPayload(
+                snapshot, gameId, 1, chain, player, target.eventId(), target.outcomeId(), 0, null);
+        applier.applyChainLinkThreaded(thread);
+        applier.applyChainLinkInvalidated(clear);
+        applier.applyChainLinkThreaded(thread);
+        applier.applyChainLinkInvalidated(clear);
+        var saved = ArgumentCaptor.forClass(GameChain.class);
+        then(gameChains).should(times(2)).save(eq(gameId), saved.capture());
+        assertThat(saved.getAllValues()).containsExactly(legacy.withPendingLink(target), cleared);
+    }
+
+    @Test
+    void terminalSnapshotsCannotMasqueradeAsInvalidations() {
+        var chain = UUID.randomUUID();
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.RESOLUTION)));
+        for (var status : List.of(PublicChainStatus.COMPLETED, PublicChainStatus.BROKEN)) {
+            var state = new PublicChainState(1, chain, status, 0, List.of(), null);
+            var input = new ChainLinkInvalidatedPayload(
+                    state, gameId, 1, chain, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 0, null);
+            assertThatThrownBy(() -> applier.applyChainLinkInvalidated(input))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        then(gameChains).should(never()).save(any(), any());
+    }
+
+    @Test
+    void terminalSnapshotsRecoverWithoutPredecessorsAndConflictsDoNotOverwrite() {
+        var chain = UUID.randomUUID();
+        var id = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var completed = new PublicChainState(4, chain, PublicChainStatus.COMPLETED, 1, List.of(id), null);
+        var saved = new GameChain(gameId, chain, ChainStatus.COMPLETED, 1, null, List.of(id), 4L);
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.RESOLUTION)));
+        given(gameChains.findByGameId(gameId)).willReturn(Optional.empty(), Optional.of(saved));
+        var input = new ChainCompletedPayload(
+                completed, gameId, 1, chain, actor, List.of(new ChainCompletedChainLink(id, UUID.randomUUID(), 1)));
+        applier.applyChainCompleted(input);
+        applier.applyChainCompleted(input);
+        var conflict = new ChainBrokenPayload(
+                new PublicChainState(4, chain, PublicChainStatus.BROKEN, 1, List.of(id), null),
+                gameId,
+                1,
+                chain,
+                actor,
+                UUID.randomUUID(),
+                1);
+        assertThatThrownBy(() -> applier.applyChainBroken(conflict)).isInstanceOf(IllegalArgumentException.class);
+        then(gameChains).should().save(gameId, saved);
+        var replacement = UUID.randomUUID();
+        var broken = new ChainBrokenPayload(
+                new PublicChainState(6, replacement, PublicChainStatus.BROKEN, 0, List.of(), null),
+                gameId,
+                1,
+                replacement,
+                actor,
+                UUID.randomUUID(),
+                0);
+        applier.applyChainBroken(broken);
+        then(gameChains)
+                .should()
+                .save(gameId, new GameChain(gameId, replacement, ChainStatus.BROKEN, 0, null, List.of(), 6L));
+    }
+
+    @Test
+    void endedGameIgnoresRevisionedState() {
+        var chain = UUID.randomUUID();
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.GAME_ENDED)));
+        applier.applyChainBroken(new ChainBrokenPayload(
+                new PublicChainState(7, chain, PublicChainStatus.BROKEN, 0, List.of(), null),
+                gameId,
+                1,
+                chain,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                0));
+        then(gameChains).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void replacementWinsOverLateCompletionBrokenAndLegacyFacts() {
+        var previous = UUID.randomUUID();
+        var current = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var id = UUID.randomUUID();
+        var target = new OutcomeTarget(id, UUID.randomUUID());
+        var latest = new PublicChainState(8, current, PublicChainStatus.ACTIVE, 0, List.of(), target);
+        var saved = new GameChain(
+                gameId,
+                current,
+                ChainStatus.ACTIVE,
+                0,
+                new GameChain.PendingLink(id, target.outcomeId()),
+                List.of(),
+                8L);
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
+        given(gameChains.findByGameId(gameId)).willReturn(Optional.empty(), Optional.of(saved));
+        var thread = new ChainLinkThreadedPayload(latest, gameId, 1, current, actor, id, target.outcomeId());
+        applier.applyChainLinkThreaded(thread);
+        applier.applyChainLinkThreaded(thread);
+        applier.applyChainCompleted(new ChainCompletedPayload(
+                new PublicChainState(7, previous, PublicChainStatus.COMPLETED, 1, List.of(id), null),
+                gameId,
+                1,
+                previous,
+                actor,
+                List.of(new ChainCompletedChainLink(id, target.outcomeId(), 1))));
+        applier.applyChainBroken(new ChainBrokenPayload(
+                new PublicChainState(6, previous, PublicChainStatus.BROKEN, 1, List.of(id), null),
+                gameId,
+                1,
+                previous,
+                actor,
+                UUID.randomUUID(),
+                1));
+        applier.applyChainLinkAdded(
+                new ChainLinkAddedPayload(null, gameId, previous, actor, id, target.outcomeId(), 1, null, 1));
+        then(gameChains).should().save(gameId, saved);
+        then(gameChains).should(times(5)).findByGameId(gameId);
+        then(gameChains).shouldHaveNoMoreInteractions();
+    }
+
+    @Test
+    void snapshotsRestoreMissingPredecessorsAndClearPendingLinks() {
+        var chain = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var id = UUID.randomUUID();
+        var target = new OutcomeTarget(UUID.randomUUID(), UUID.randomUUID());
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
+        var confirmed = new PublicChainState(3, chain, PublicChainStatus.ACTIVE, 1, List.of(id), null);
+        applier.applyChainLinkAdded(
+                new ChainLinkAddedPayload(confirmed, gameId, chain, actor, id, UUID.randomUUID(), 1, null, 1));
+        var moved = new PublicChainState(4, chain, PublicChainStatus.ACTIVE, 1, List.of(id), target);
+        applier.applyChainReAnchored(new ChainReAnchoredPayload(
+                moved,
+                gameId,
+                1,
+                chain,
+                actor,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                target.eventId(),
+                target.outcomeId(),
+                1));
+        var cleared = new PublicChainState(5, chain, PublicChainStatus.ACTIVE, 1, List.of(id), null);
+        applier.applyChainLinkInvalidated(new ChainLinkInvalidatedPayload(
+                cleared, gameId, 1, chain, actor, target.eventId(), target.outcomeId(), 1, null));
+        then(gameChains)
+                .should()
+                .save(gameId, new GameChain(gameId, chain, ChainStatus.ACTIVE, 1, null, List.of(id), 3L));
+        then(gameChains)
+                .should()
+                .save(
+                        gameId,
+                        new GameChain(
+                                gameId,
+                                chain,
+                                ChainStatus.ACTIVE,
+                                1,
+                                new GameChain.PendingLink(target.eventId(), target.outcomeId()),
+                                List.of(id),
+                                4L));
+        then(gameChains)
+                .should()
+                .save(gameId, new GameChain(gameId, chain, ChainStatus.ACTIVE, 1, null, List.of(id), 5L));
+    }
+
+    @Test
     void applyChainLinkAdded_noExistingChain_startsANewActiveChain() {
         var chainId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
@@ -1231,8 +1443,8 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
         given(gameChains.findByGameId(gameId)).willReturn(Optional.empty());
 
-        applier.applyChainLinkAdded(
-                new ChainLinkAddedPayload(gameId, chainId, playerId, linkedEventId, UUID.randomUUID(), 1, null, 1));
+        applier.applyChainLinkAdded(new ChainLinkAddedPayload(
+                null, gameId, chainId, playerId, linkedEventId, UUID.randomUUID(), 1, null, 1));
 
         then(gameChains)
                 .should()
@@ -1250,7 +1462,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 1, List.of(firstEventId))));
 
         applier.applyChainLinkAdded(new ChainLinkAddedPayload(
-                gameId, chainId, UUID.randomUUID(), secondEventId, UUID.randomUUID(), 2, firstEventId, 1));
+                null, gameId, chainId, UUID.randomUUID(), secondEventId, UUID.randomUUID(), 2, firstEventId, 1));
 
         then(gameChains)
                 .should()
@@ -1271,7 +1483,7 @@ class ProjectionEventApplierTest {
                         new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2, List.of(firstEventId, secondEventId))));
 
         applier.applyChainLinkAdded(new ChainLinkAddedPayload(
-                gameId, chainId, UUID.randomUUID(), secondEventId, UUID.randomUUID(), 2, firstEventId, 1));
+                null, gameId, chainId, UUID.randomUUID(), secondEventId, UUID.randomUUID(), 2, firstEventId, 1));
 
         then(gameChains).should(never()).save(any(), any());
     }
@@ -1287,7 +1499,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2)));
 
         applier.applyChainLinkThreaded(
-                new ChainLinkThreadedPayload(gameId, 3, chainId, UUID.randomUUID(), eventId, outcomeId));
+                new ChainLinkThreadedPayload(null, gameId, 3, chainId, UUID.randomUUID(), eventId, outcomeId));
 
         then(gameChains)
                 .should()
@@ -1304,7 +1516,7 @@ class ProjectionEventApplierTest {
         given(gameChains.findByGameId(gameId)).willReturn(Optional.empty());
 
         applier.applyChainLinkThreaded(new ChainLinkThreadedPayload(
-                gameId, 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+                null, gameId, 1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
 
         then(gameChains).should(never()).save(any(), any());
     }
@@ -1316,7 +1528,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 4, Phase.ACTION_ROUND_1)));
 
         applier.applyChainLinkThreaded(new ChainLinkThreadedPayload(
-                gameId, 3, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+                null, gameId, 3, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
 
         then(gameChains).should(never()).save(any(), any());
     }
@@ -1330,7 +1542,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.BROKEN, 2)));
 
         applier.applyChainLinkThreaded(new ChainLinkThreadedPayload(
-                gameId, 4, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+                null, gameId, 4, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
 
         then(gameChains).should(never()).save(any(), any());
     }
@@ -1345,7 +1557,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2, link)));
 
         applier.applyChainLinkInvalidated(new ChainLinkInvalidatedPayload(
-                gameId, 3, chainId, UUID.randomUUID(), link.eventId(), link.outcomeId(), 2, null));
+                null, gameId, 3, chainId, UUID.randomUUID(), link.eventId(), link.outcomeId(), 2, null));
 
         then(gameChains).should().save(gameId, new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2));
     }
@@ -1360,7 +1572,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2, current)));
 
         applier.applyChainLinkInvalidated(new ChainLinkInvalidatedPayload(
-                gameId, 3, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 2, null));
+                null, gameId, 3, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 2, null));
 
         then(gameChains).should(never()).save(any(), any());
     }
@@ -1376,7 +1588,16 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2)));
 
         applier.applyChainReAnchored(new ChainReAnchoredPayload(
-                gameId, 3, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), newEvent, newOutcome, 2));
+                null,
+                gameId,
+                3,
+                chainId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                newEvent,
+                newOutcome,
+                2));
 
         then(gameChains)
                 .should()
@@ -1399,7 +1620,15 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2)));
 
         applier.applyChainLinkAdded(new ChainLinkAddedPayload(
-                gameId, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 2, UUID.randomUUID(), 1));
+                null,
+                gameId,
+                chainId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                2,
+                UUID.randomUUID(),
+                1));
 
         then(gameChains).should(never()).save(any(), any());
     }
@@ -1413,7 +1642,15 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.BROKEN, 2)));
 
         applier.applyChainLinkAdded(new ChainLinkAddedPayload(
-                gameId, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 3, UUID.randomUUID(), 1));
+                null,
+                gameId,
+                chainId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                3,
+                UUID.randomUUID(),
+                1));
 
         then(gameChains).should(never()).save(any(), any());
     }
@@ -1430,7 +1667,7 @@ class ProjectionEventApplierTest {
                         gameId, oldChainId, ChainStatus.COMPLETED, 3, List.of(UUID.randomUUID(), UUID.randomUUID()))));
 
         applier.applyChainLinkAdded(new ChainLinkAddedPayload(
-                gameId, newChainId, UUID.randomUUID(), linkedEventId, UUID.randomUUID(), 1, null, 1));
+                null, gameId, newChainId, UUID.randomUUID(), linkedEventId, UUID.randomUUID(), 1, null, 1));
 
         then(gameChains)
                 .should()
@@ -1444,7 +1681,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.GAME_ENDED)));
 
         applier.applyChainLinkAdded(new ChainLinkAddedPayload(
-                gameId, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, null, 1));
+                null, gameId, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, null, 1));
 
         then(gameChains).should(never()).findByGameId(any());
         then(gameChains).should(never()).save(any(), any());
@@ -1462,6 +1699,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2)));
 
         applier.applyChainCompleted(new ChainCompletedPayload(
+                null,
                 gameId,
                 1,
                 chainId,
@@ -1491,7 +1729,7 @@ class ProjectionEventApplierTest {
         given(gameChains.findByGameId(gameId))
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.BROKEN, 2)));
 
-        applier.applyChainCompleted(new ChainCompletedPayload(gameId, 1, chainId, UUID.randomUUID(), List.of()));
+        applier.applyChainCompleted(new ChainCompletedPayload(null, gameId, 1, chainId, UUID.randomUUID(), List.of()));
 
         then(gameChains).should(never()).save(any(), any());
     }
@@ -1502,7 +1740,7 @@ class ProjectionEventApplierTest {
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.GAME_ENDED)));
 
-        applier.applyChainCompleted(new ChainCompletedPayload(gameId, 1, chainId, UUID.randomUUID(), List.of()));
+        applier.applyChainCompleted(new ChainCompletedPayload(null, gameId, 1, chainId, UUID.randomUUID(), List.of()));
 
         then(gameChains).should(never()).findByGameId(any());
         then(gameChains).should(never()).save(any(), any());
@@ -1516,7 +1754,8 @@ class ProjectionEventApplierTest {
         given(gameChains.findByGameId(gameId))
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2)));
 
-        applier.applyChainBroken(new ChainBrokenPayload(gameId, 1, chainId, UUID.randomUUID(), UUID.randomUUID(), 2));
+        applier.applyChainBroken(
+                new ChainBrokenPayload(null, gameId, 1, chainId, UUID.randomUUID(), UUID.randomUUID(), 2));
 
         then(gameChains).should().save(gameId, new GameChain(gameId, chainId, ChainStatus.BROKEN, 2));
     }
@@ -1532,7 +1771,8 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(
                         new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2, List.of(firstEventId, secondEventId))));
 
-        applier.applyChainBroken(new ChainBrokenPayload(gameId, 1, chainId, UUID.randomUUID(), UUID.randomUUID(), 2));
+        applier.applyChainBroken(
+                new ChainBrokenPayload(null, gameId, 1, chainId, UUID.randomUUID(), UUID.randomUUID(), 2));
 
         then(gameChains)
                 .should()
@@ -1549,7 +1789,8 @@ class ProjectionEventApplierTest {
         given(gameChains.findByGameId(gameId))
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.COMPLETED, 3)));
 
-        applier.applyChainBroken(new ChainBrokenPayload(gameId, 1, chainId, UUID.randomUUID(), UUID.randomUUID(), 3));
+        applier.applyChainBroken(
+                new ChainBrokenPayload(null, gameId, 1, chainId, UUID.randomUUID(), UUID.randomUUID(), 3));
 
         then(gameChains).should(never()).save(any(), any());
     }
@@ -1560,7 +1801,8 @@ class ProjectionEventApplierTest {
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.GAME_ENDED)));
 
-        applier.applyChainBroken(new ChainBrokenPayload(gameId, 1, chainId, UUID.randomUUID(), UUID.randomUUID(), 3));
+        applier.applyChainBroken(
+                new ChainBrokenPayload(null, gameId, 1, chainId, UUID.randomUUID(), UUID.randomUUID(), 3));
 
         then(gameChains).should(never()).findByGameId(any());
         then(gameChains).should(never()).save(any(), any());
@@ -1577,7 +1819,16 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2)));
 
         applier.applyChainReAnchored(new ChainReAnchoredPayload(
-                gameId, 1, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), newEvent, newOutcome, 2));
+                null,
+                gameId,
+                1,
+                chainId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                newEvent,
+                newOutcome,
+                2));
 
         then(gameChains)
                 .should()
@@ -1600,6 +1851,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.BROKEN, 2)));
 
         applier.applyChainReAnchored(new ChainReAnchoredPayload(
+                null,
                 gameId,
                 1,
                 chainId,
@@ -1620,6 +1872,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.GAME_ENDED)));
 
         applier.applyChainReAnchored(new ChainReAnchoredPayload(
+                null,
                 gameId,
                 1,
                 chainId,
@@ -1648,7 +1901,16 @@ class ProjectionEventApplierTest {
                         new GameChain(gameId, chainId, ChainStatus.ACTIVE, 2, List.of(firstEventId, secondEventId))));
 
         applier.applyChainReAnchored(new ChainReAnchoredPayload(
-                gameId, 1, chainId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), newEvent, newOutcome, 2));
+                null,
+                gameId,
+                1,
+                chainId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                newEvent,
+                newOutcome,
+                2));
 
         then(gameChains)
                 .should()
@@ -1676,6 +1938,7 @@ class ProjectionEventApplierTest {
                         gameId, chainId, ChainStatus.ACTIVE, 2, pending, List.of(firstEventId, secondEventId))));
 
         applier.applyChainReAnchored(new ChainReAnchoredPayload(
+                null,
                 gameId,
                 1,
                 chainId,
@@ -1702,7 +1965,7 @@ class ProjectionEventApplierTest {
                         gameId, chainId, ChainStatus.ACTIVE, 2, link, List.of(firstEventId, secondEventId))));
 
         applier.applyChainLinkInvalidated(new ChainLinkInvalidatedPayload(
-                gameId, 3, chainId, UUID.randomUUID(), link.eventId(), link.outcomeId(), 2, null));
+                null, gameId, 3, chainId, UUID.randomUUID(), link.eventId(), link.outcomeId(), 2, null));
 
         then(gameChains)
                 .should()
@@ -2055,7 +2318,7 @@ class ProjectionEventApplierTest {
     void completionAdvancesALaggingEraWithoutAnOpening() {
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ERA_END)));
-        applier.applyEraResolutionCompleted(new EraResolutionCompletedPayload(gameId, 2, null, List.of()));
+        applier.applyEraResolutionCompleted(new EraResolutionCompletedPayload(gameId, 2, null, null, List.of()));
         then(gameProjections).should().save(new GameProjection(gameId, 2, Phase.RESOLUTION));
     }
 
@@ -2081,7 +2344,7 @@ class ProjectionEventApplierTest {
                 .willReturn(
                         Optional.of(new GameProjection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(id))),
                         Optional.of(closed));
-        applier.applyEraResolutionCompleted(new EraResolutionCompletedPayload(gameId, 1, null, List.of()));
+        applier.applyEraResolutionCompleted(new EraResolutionCompletedPayload(gameId, 1, null, null, List.of()));
         var evidence = new ParadoxClosures().complete(1);
         then(gameProjections).should().saveParadoxClosures(gameId, evidence);
         given(gameProjections.paradoxClosures(gameId)).willReturn(Optional.of(evidence));
@@ -3545,6 +3808,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameChain(gameId, chainId, ChainStatus.ACTIVE, 1, link)));
 
         applier.applyChainLinkInvalidated(new ChainLinkInvalidatedPayload(
+                null,
                 gameId,
                 1,
                 chainId,
