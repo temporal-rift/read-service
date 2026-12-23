@@ -54,13 +54,19 @@ class JpaGameProjectionAdapter implements GameProjectionRepository {
 
     @Override
     public Optional<GameProjection> findByGameId(UUID gameId) {
-        return repository.findById(gameId).map(GameProjectionEntity::toDomain);
+        return repository.findById(gameId).map(this::reconciled);
     }
 
     @Override
     public Optional<GameProjection> findByGameIdForUpdate(UUID gameId) {
         repository.insertAnchorIfAbsent(gameId);
-        return repository.lockByGameId(gameId).map(GameProjectionEntity::toDomain);
+        return repository.lockByGameId(gameId).map(this::reconciled);
+    }
+
+    private GameProjection reconciled(GameProjectionEntity entity) {
+        var projection = entity.toDomain();
+        var json = entity.paradoxClosures();
+        return json == null ? projection : projection.reconcile(mapper.readValue(json, ParadoxClosures.class));
     }
 
     @Override

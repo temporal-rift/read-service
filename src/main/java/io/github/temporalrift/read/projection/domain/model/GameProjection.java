@@ -38,6 +38,33 @@ public record GameProjection(
         cascadedEventIds = cascadedEventIds == null ? List.of() : List.copyOf(cascadedEventIds);
     }
 
+    /** Filter a phase written by an older consumer that did not consult terminal evidence. */
+    public GameProjection reconcile(ParadoxClosures closures) {
+        if (phase != Phase.PARADOX_RESOLUTION) {
+            return this;
+        }
+        var pending = closures.pending(eraNumber, pendingParadoxIds);
+        return pending.equals(pendingParadoxIds) ? this : withPending(eraNumber, pending);
+    }
+
+    public GameProjection withPending(int era, List<UUID> pending) {
+        boolean closed = pending.isEmpty();
+        return new GameProjection(
+                gameId,
+                era,
+                closed ? Phase.RESOLUTION : Phase.PARADOX_RESOLUTION,
+                pending,
+                lastRoundSummary,
+                closed ? null : currentRoundNumber,
+                null,
+                closed ? null : paradoxResolutionExpiresAt,
+                revision,
+                lastUpdatedAt,
+                closed ? List.of() : affectedEventIds,
+                cascadedEventIds,
+                actionMode);
+    }
+
     /** Late cascade detail updates history without moving the phase or its timer. */
     public GameProjection withCascade(UUID eventId) {
         var history = new ArrayList<>(cascadedEventIds);

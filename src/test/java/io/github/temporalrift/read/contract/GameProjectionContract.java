@@ -37,6 +37,30 @@ public abstract class GameProjectionContract extends PortContract {
     }
 
     @Test
+    void olderWritersCannotReopenClosedDecisionsForReadersOrWriters() {
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var deadline = Instant.parse("2026-08-15T00:00:00Z");
+        var closures = new ParadoxClosures().resolve(1, List.of(first));
+        inTransaction(() -> {
+            port().findByGameIdForUpdate(gameId);
+            port().saveParadoxClosures(gameId, closures);
+        });
+        inTransaction(() -> port().save(new GameProjection(
+                gameId, 1, Phase.PARADOX_RESOLUTION, List.of(first, second), null, 3, null, deadline, 0, null)));
+        var partial = inTransaction(() -> port().findByGameId(gameId)).orElseThrow();
+        assertThat(partial.pendingParadoxIds()).containsExactly(second);
+        assertThat(partial.paradoxResolutionExpiresAt()).isEqualTo(deadline);
+        inTransaction(() -> port().saveParadoxClosures(gameId, closures.complete(1)));
+        var closed = inTransaction(() -> port().findByGameIdForUpdate(gameId)).orElseThrow();
+        assertThat(closed.phase()).isEqualTo(Phase.RESOLUTION);
+        assertThat(closed.pendingParadoxIds()).isEmpty();
+        assertThat(closed.currentRoundNumber()).isNull();
+        assertThat(closed.paradoxResolutionExpiresAt()).isNull();
+        assertThat(inTransaction(() -> port().findByGameId(gameId))).contains(closed);
+    }
+
+    @Test
     void anUnknownGameHasNoProjection() {
         assertThat(inTransaction(() -> port().findByGameId(gameId))).isEmpty();
     }

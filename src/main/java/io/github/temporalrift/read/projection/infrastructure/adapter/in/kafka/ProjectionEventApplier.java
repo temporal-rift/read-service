@@ -1111,9 +1111,7 @@ class ProjectionEventApplier {
         if (!isSupersededOrGameEnded(payload.eraNumber(), existing)) {
             var closed = closures(payload.gameId()).complete(payload.eraNumber());
             stores.gameProjections().saveParadoxClosures(payload.gameId(), closed);
-            if (existing.eraNumber() == payload.eraNumber() && existing.phase() == Phase.PARADOX_RESOLUTION) {
-                savePending(existing, List.of(), null);
-            }
+            advanceToResolution(existing, payload.eraNumber());
         }
         if (payload.objectiveEvaluations() == null) {
             return;
@@ -1645,6 +1643,7 @@ class ProjectionEventApplier {
         }
         var pending = closures(payload.gameId()).pending(payload.eraNumber(), payload.paradoxIds());
         if (pending.isEmpty()) {
+            advanceToResolution(existing, payload.eraNumber());
             return;
         }
         var expiresAt = occurredAt == null ? null : occurredAt.plusSeconds(payload.timerSeconds());
@@ -1689,42 +1688,24 @@ class ProjectionEventApplier {
                 ? after.pending(eraNumber, existing.pendingParadoxIds())
                 : existing.pendingParadoxIds();
         if (!remaining.equals(existing.pendingParadoxIds())) {
-            savePending(existing, remaining, cascadedEventId);
+            savePending(existing, eraNumber, remaining, cascadedEventId);
         } else if (cascadedEventId != null && !existing.cascadedEventIds().contains(cascadedEventId)) {
             stores.gameProjections().save(existing.withCascade(cascadedEventId));
         }
     }
 
-    private void savePending(GameProjection existing, List<UUID> stillPending, UUID cascadedEventId) {
-        var phase = stillPending.isEmpty() ? Phase.RESOLUTION : Phase.PARADOX_RESOLUTION;
-        // The closing round leaves no open coordinate behind: expiry and round clear with the phase.
-        var roundNumber = stillPending.isEmpty() ? null : existing.currentRoundNumber();
-        var paradoxExpiresAt = stillPending.isEmpty() ? null : existing.paradoxResolutionExpiresAt();
-        stores.gameProjections()
-                .save(new GameProjection(
-                        existing.gameId(),
-                        existing.eraNumber(),
-                        phase,
-                        stillPending,
-                        existing.lastRoundSummary(),
-                        roundNumber,
-                        existing.actionRoundExpiresAt(),
-                        paradoxExpiresAt,
-                        existing.revision(),
-                        existing.lastUpdatedAt(),
-                        stillPending.isEmpty() ? List.of() : existing.affectedEventIds(),
-                        cascadedPlus(existing.cascadedEventIds(), cascadedEventId),
-                        existing.actionMode()));
+    private void advanceToResolution(GameProjection existing, int eraNumber) {
+        if (existing.eraNumber() != eraNumber || existing.phase() != Phase.RESOLUTION) {
+            savePending(existing, eraNumber, List.of(), null);
+        }
     }
 
-    /** Appends the cascaded event unless none cascaded here or it is already recorded. */
-    private static List<UUID> cascadedPlus(List<UUID> cascadedEventIds, UUID cascadedEventId) {
-        if (cascadedEventId == null || cascadedEventIds.contains(cascadedEventId)) {
-            return cascadedEventIds;
+    private void savePending(GameProjection existing, int eraNumber, List<UUID> stillPending, UUID cascadedEventId) {
+        var next = existing.withPending(eraNumber, stillPending);
+        if (cascadedEventId != null && !next.cascadedEventIds().contains(cascadedEventId)) {
+            next = next.withCascade(cascadedEventId);
         }
-        var grown = new ArrayList<>(cascadedEventIds);
-        grown.add(cascadedEventId);
-        return List.copyOf(grown);
+        stores.gameProjections().save(next);
     }
 
     private GameProjection lockGame(UUID gameId) {

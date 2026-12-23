@@ -2039,6 +2039,27 @@ class ProjectionEventApplierTest {
     }
 
     @Test
+    void fullyResolvedOpeningAdvancesTheLastRoundAndClearsItsDeadline() {
+        var id = UUID.randomUUID();
+        var lastRound = new GameProjection(
+                gameId, 1, Phase.ACTION_ROUND_3, List.of(), null, 3, Instant.EPOCH.plusSeconds(10), null, 0, null);
+        given(gameProjections.findByGameIdForUpdate(gameId)).willReturn(Optional.of(lastRound));
+        given(gameProjections.paradoxClosures(gameId))
+                .willReturn(Optional.of(new ParadoxClosures().resolve(1, List.of(id))));
+        applier.applyParadoxResolutionPhaseStarted(
+                new ParadoxResolutionPhaseStartedPayload(gameId, 1, List.of(id), List.of(), 60), Instant.EPOCH);
+        then(gameProjections).should().save(new GameProjection(gameId, 1, Phase.RESOLUTION));
+    }
+
+    @Test
+    void completionAdvancesALaggingEraWithoutAnOpening() {
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ERA_END)));
+        applier.applyEraResolutionCompleted(new EraResolutionCompletedPayload(gameId, 2, null, List.of()));
+        then(gameProjections).should().save(new GameProjection(gameId, 2, Phase.RESOLUTION));
+    }
+
+    @Test
     void earlyResolutionCannotBeReopened() {
         var id = UUID.randomUUID();
         given(gameProjections.findByGameIdForUpdate(gameId))

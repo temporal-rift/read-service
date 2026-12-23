@@ -60,14 +60,18 @@ class InMemoryGameProjectionAdapter implements GameProjectionRepository {
         if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             projections.lock(gameId, PROJECTION);
         }
-        return projections.find(gameId, PROJECTION);
+        return projections
+                .find(gameId, PROJECTION)
+                .map(view -> paradoxClosures(gameId).map(view::reconcile).orElse(view));
     }
 
     @Override
     public Optional<GameProjection> findByGameIdForUpdate(UUID gameId) {
         projections.lock(gameId, PROJECTION);
         projections.putIfAbsent(gameId, PROJECTION, anchor(gameId));
-        return projections.find(gameId, PROJECTION);
+        return projections
+                .find(gameId, PROJECTION)
+                .map(view -> paradoxClosures(gameId).map(view::reconcile).orElse(view));
     }
 
     @Override
