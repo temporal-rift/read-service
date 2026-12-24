@@ -116,14 +116,16 @@ class TimelineEventsKafkaConsumerTest {
     }
 
     @Test
-    void handle_legacyParadoxCascade_withoutIdsDeserializesForSingleIdFallback() {
+    void handle_paradoxCascade_deserializesAllFindings() {
         var eventId = UUID.randomUUID();
         var gameId = UUID.randomUUID();
         var paradoxId = UUID.randomUUID();
+        var secondId = UUID.randomUUID();
         var affectedEventId = UUID.randomUUID();
         var body = """
-                {"gameId":"%s","eraNumber":1,"paradoxId":"%s","affectedEventId":"%s","carryForwardProbabilityState":[]}
-                """.formatted(gameId, paradoxId, affectedEventId);
+                {"gameId":"%s","eraNumber":1,"paradoxId":"%s","paradoxIds":["%s","%s"],
+                 "affectedEventId":"%s","carryForwardProbabilityState":[]}
+                """.formatted(gameId, paradoxId, paradoxId, secondId, affectedEventId);
         var message = MessageBuilder.withPayload((Object) body.getBytes(StandardCharsets.UTF_8))
                 .setHeader("eventId", eventId.toString())
                 .setHeader("eventType", "ParadoxCascaded")
@@ -135,8 +137,7 @@ class TimelineEventsKafkaConsumerTest {
 
         var captor = ArgumentCaptor.forClass(ParadoxCascadedPayload.class);
         then(applier).should().applyParadoxCascaded(captor.capture());
-        assertThat(captor.getValue().paradoxId()).isEqualTo(paradoxId);
-        assertThat(captor.getValue().paradoxIds()).isNull();
+        assertThat(captor.getValue().paradoxIds()).containsExactly(paradoxId, secondId);
     }
 
     @Test

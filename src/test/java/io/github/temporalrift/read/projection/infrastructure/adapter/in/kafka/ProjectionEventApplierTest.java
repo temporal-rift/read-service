@@ -2447,13 +2447,23 @@ class ProjectionEventApplierTest {
     }
 
     @Test
+    void applyParadoxCascaded_rejectsMissingFindings() {
+        var payload =
+                new ParadoxCascadedPayload(gameId, 1, UUID.randomUUID(), null, UUID.randomUUID(), List.of(), null);
+        assertThatThrownBy(() -> applier.applyParadoxCascaded(payload))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("paradoxIds");
+    }
+
+    @Test
     void applyParadoxCascaded_lastPending_closesPhaseBackToResolution() {
         var paradoxId = UUID.randomUUID();
         var cascaded = UUID.randomUUID();
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(paradoxId))));
 
-        applier.applyParadoxCascaded(new ParadoxCascadedPayload(gameId, 1, paradoxId, null, cascaded, List.of(), null));
+        applier.applyParadoxCascaded(
+                new ParadoxCascadedPayload(gameId, 1, paradoxId, List.of(paradoxId), cascaded, List.of(), null));
 
         then(gameProjections)
                 .should()
@@ -2556,7 +2566,7 @@ class ProjectionEventApplierTest {
                         null)));
 
         applier.applyParadoxCascaded(
-                new ParadoxCascadedPayload(gameId, 1, paradoxId, null, secondCascaded, List.of(), null));
+                new ParadoxCascadedPayload(gameId, 1, paradoxId, List.of(paradoxId), secondCascaded, List.of(), null));
 
         then(gameProjections)
                 .should()
@@ -2596,7 +2606,8 @@ class ProjectionEventApplierTest {
                         List.of(cascaded),
                         null)));
 
-        applier.applyParadoxCascaded(new ParadoxCascadedPayload(gameId, 1, paradoxId, null, cascaded, List.of(), null));
+        applier.applyParadoxCascaded(
+                new ParadoxCascadedPayload(gameId, 1, paradoxId, List.of(paradoxId), cascaded, List.of(), null));
 
         then(gameProjections)
                 .should()
@@ -2683,7 +2694,8 @@ class ProjectionEventApplierTest {
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(paradox2))));
 
-        applier.applyParadoxCascaded(new ParadoxCascadedPayload(gameId, 1, paradox2, null, cascaded, List.of(), null));
+        applier.applyParadoxCascaded(
+                new ParadoxCascadedPayload(gameId, 1, paradox2, List.of(paradox2), cascaded, List.of(), null));
 
         then(gameProjections)
                 .should()
@@ -2834,8 +2846,8 @@ class ProjectionEventApplierTest {
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ERA_END, List.of(paradoxId))));
 
-        applier.applyParadoxCascaded(
-                new ParadoxCascadedPayload(gameId, 1, paradoxId, null, UUID.randomUUID(), List.of(), null));
+        applier.applyParadoxCascaded(new ParadoxCascadedPayload(
+                gameId, 1, paradoxId, List.of(paradoxId), UUID.randomUUID(), List.of(), null));
 
         then(gameProjections).should(never()).save(any());
     }
