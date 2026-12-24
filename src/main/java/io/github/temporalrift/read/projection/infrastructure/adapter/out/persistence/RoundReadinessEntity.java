@@ -1,6 +1,5 @@
 package io.github.temporalrift.read.projection.infrastructure.adapter.out.persistence;
 
-import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -11,7 +10,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import tools.jackson.databind.ObjectMapper;
 
-import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
 import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
 
 @Entity
@@ -33,23 +31,6 @@ class RoundReadinessEntity {
     }
 
     RoundReadiness toDomain(ObjectMapper mapper) {
-        var stored = mapper.readTree(state);
-        if (stored.has("rounds")) {
-            return mapper.convertValue(stored, RoundReadiness.class);
-        }
-        var previous = mapper.convertValue(stored, LegacyReadiness.class);
-        var rounds = previous.eraNumber() < 1 || previous.roundNumber() < 1
-                ? List.<RoundReadiness.RoundState>of()
-                : List.of(new RoundReadiness.RoundState(
-                        previous.eraNumber(), previous.roundNumber(), previous.closed(), previous.readyPlayerIds()));
-        return new RoundReadiness(previous.gameId(), rounds);
+        return mapper.readValue(state, RoundReadiness.class);
     }
-
-    private record LegacyReadiness(
-            UUID gameId,
-            RoundActionMode mode,
-            int eraNumber,
-            int roundNumber,
-            boolean closed,
-            List<UUID> readyPlayerIds) {}
 }

@@ -1820,7 +1820,10 @@ class ProjectionEventApplier {
     }
 
     void applyParadoxCascaded(ParadoxCascadedPayload payload) {
-        var paradoxIds = payload.paradoxIds() == null ? List.of(payload.paradoxId()) : payload.paradoxIds();
+        var paradoxIds = payload.paradoxIds();
+        if (paradoxIds == null || paradoxIds.isEmpty()) {
+            throw new IllegalArgumentException("A cascade requires paradoxIds");
+        }
         closeParadoxIds(payload.gameId(), payload.eraNumber(), paradoxIds, payload.affectedEventId());
     }
 
