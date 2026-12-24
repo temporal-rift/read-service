@@ -68,6 +68,8 @@ class GameHistoryIT {
                         firstEventId,
                         "winningOutcomeId",
                         firstOutcomeId,
+                        "consequentialErasures",
+                        List.of(),
                         "finalProbabilities",
                         List.of()));
 
@@ -81,8 +83,8 @@ class GameHistoryIT {
                         gameId,
                         "eraNumber",
                         2,
-                        "paradoxId",
-                        UUID.randomUUID(),
+                        "paradoxIds",
+                        List.of(UUID.randomUUID()),
                         "affectedEventId",
                         secondEventId,
                         "carryForwardProbabilityState",

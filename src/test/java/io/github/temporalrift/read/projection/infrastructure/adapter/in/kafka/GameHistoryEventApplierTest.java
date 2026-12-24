@@ -135,7 +135,6 @@ class GameHistoryEventApplierTest {
         return new ParadoxCascadedPayload(
                 gameId,
                 1,
-                firstParadoxId,
                 List.of(firstParadoxId, UUID.randomUUID()),
                 eventId,
                 List.of(new ParadoxCascadedProbabilityState(outcomeId, 45)),

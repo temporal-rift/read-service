@@ -2370,7 +2370,8 @@ class ProjectionEventApplierTest {
     void completionAdvancesALaggingEraWithoutAnOpening() {
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ERA_END)));
-        applier.applyEraResolutionCompleted(new EraResolutionCompletedPayload(gameId, 2, null, null, List.of()));
+        applier.applyEraResolutionCompleted(
+                new EraResolutionCompletedPayload(gameId, 2, List.of(), List.of(), List.of(), List.of(), List.of()));
         then(gameProjections).should().save(new GameProjection(gameId, 2, Phase.RESOLUTION));
     }
 
@@ -2389,22 +2390,23 @@ class ProjectionEventApplierTest {
     }
 
     @Test
-    void completionWithoutEvaluationsClosesPhaseAndBlocksLateStarts() {
+    void completionWithEmptyEvaluationsClosesPhaseAndBlocksLateStarts() {
         var id = UUID.randomUUID();
         var closed = new GameProjection(gameId, 1, Phase.RESOLUTION);
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(
                         Optional.of(new GameProjection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(id))),
                         Optional.of(closed));
-        applier.applyEraResolutionCompleted(new EraResolutionCompletedPayload(gameId, 1, null, null, List.of()));
+        applier.applyEraResolutionCompleted(
+                new EraResolutionCompletedPayload(gameId, 1, List.of(), List.of(), List.of(), List.of(), List.of()));
         var evidence = new ParadoxClosures().complete(1);
         then(gameProjections).should().saveParadoxClosures(gameId, evidence);
         given(gameProjections.paradoxClosures(gameId)).willReturn(Optional.of(evidence));
         applier.applyParadoxResolutionPhaseStarted(
                 new ParadoxResolutionPhaseStartedPayload(gameId, 1, List.of(id), List.of(), 60), Instant.EPOCH);
         var saved = ArgumentCaptor.forClass(GameProjection.class);
-        then(gameProjections).should().save(saved.capture());
-        assertThat(saved.getValue()).isEqualTo(closed);
+        then(gameProjections).should(times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).containsExactly(closed, closed);
     }
 
     @Test
@@ -2448,8 +2450,7 @@ class ProjectionEventApplierTest {
 
     @Test
     void applyParadoxCascaded_rejectsMissingFindings() {
-        var payload =
-                new ParadoxCascadedPayload(gameId, 1, UUID.randomUUID(), null, UUID.randomUUID(), List.of(), null);
+        var payload = new ParadoxCascadedPayload(gameId, 1, null, UUID.randomUUID(), List.of(), null);
         assertThatThrownBy(() -> applier.applyParadoxCascaded(payload))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("paradoxIds");
@@ -2457,8 +2458,7 @@ class ProjectionEventApplierTest {
 
     @Test
     void applyParadoxCascaded_rejectsEmptyFindings() {
-        var payload =
-                new ParadoxCascadedPayload(gameId, 1, UUID.randomUUID(), List.of(), UUID.randomUUID(), List.of(), null);
+        var payload = new ParadoxCascadedPayload(gameId, 1, List.of(), UUID.randomUUID(), List.of(), null);
         assertThatThrownBy(() -> applier.applyParadoxCascaded(payload))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("paradoxIds");
@@ -2472,7 +2472,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(paradoxId))));
 
         applier.applyParadoxCascaded(
-                new ParadoxCascadedPayload(gameId, 1, paradoxId, List.of(paradoxId), cascaded, List.of(), null));
+                new ParadoxCascadedPayload(gameId, 1, List.of(paradoxId), cascaded, List.of(), null));
 
         then(gameProjections)
                 .should()
@@ -2502,7 +2502,7 @@ class ProjectionEventApplierTest {
                         new GameProjection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(firstId, secondId))));
 
         applier.applyParadoxCascaded(
-                new ParadoxCascadedPayload(gameId, 1, firstId, List.of(firstId, secondId), cascaded, List.of(), null));
+                new ParadoxCascadedPayload(gameId, 1, List.of(firstId, secondId), cascaded, List.of(), null));
 
         then(gameProjections)
                 .should()
@@ -2533,7 +2533,7 @@ class ProjectionEventApplierTest {
                         new GameProjection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(firstEventId, secondEventId))));
 
         applier.applyParadoxCascaded(new ParadoxCascadedPayload(
-                gameId, 1, firstEventId, List.of(firstEventId, newlyDetectedId), cascaded, List.of(), null));
+                gameId, 1, List.of(firstEventId, newlyDetectedId), cascaded, List.of(), null));
 
         then(gameProjections)
                 .should()
@@ -2575,7 +2575,7 @@ class ProjectionEventApplierTest {
                         null)));
 
         applier.applyParadoxCascaded(
-                new ParadoxCascadedPayload(gameId, 1, paradoxId, List.of(paradoxId), secondCascaded, List.of(), null));
+                new ParadoxCascadedPayload(gameId, 1, List.of(paradoxId), secondCascaded, List.of(), null));
 
         then(gameProjections)
                 .should()
@@ -2616,7 +2616,7 @@ class ProjectionEventApplierTest {
                         null)));
 
         applier.applyParadoxCascaded(
-                new ParadoxCascadedPayload(gameId, 1, paradoxId, List.of(paradoxId), cascaded, List.of(), null));
+                new ParadoxCascadedPayload(gameId, 1, List.of(paradoxId), cascaded, List.of(), null));
 
         then(gameProjections)
                 .should()
@@ -2683,7 +2683,7 @@ class ProjectionEventApplierTest {
         var closed = new GameProjection(gameId, 1, Phase.RESOLUTION);
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(closed), Optional.of(closed.withCascade(event)));
-        var payload = new ParadoxCascadedPayload(gameId, 1, paradoxId, List.of(paradoxId), event, List.of(), null);
+        var payload = new ParadoxCascadedPayload(gameId, 1, List.of(paradoxId), event, List.of(), null);
         applier.applyParadoxCascaded(payload);
         applier.applyParadoxCascaded(payload);
         then(gameProjections).should().save(closed.withCascade(event));
@@ -2704,7 +2704,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.PARADOX_RESOLUTION, List.of(paradox2))));
 
         applier.applyParadoxCascaded(
-                new ParadoxCascadedPayload(gameId, 1, paradox2, List.of(paradox2), cascaded, List.of(), null));
+                new ParadoxCascadedPayload(gameId, 1, List.of(paradox2), cascaded, List.of(), null));
 
         then(gameProjections)
                 .should()
@@ -2855,8 +2855,8 @@ class ProjectionEventApplierTest {
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ERA_END, List.of(paradoxId))));
 
-        applier.applyParadoxCascaded(new ParadoxCascadedPayload(
-                gameId, 1, paradoxId, List.of(paradoxId), UUID.randomUUID(), List.of(), null));
+        applier.applyParadoxCascaded(
+                new ParadoxCascadedPayload(gameId, 1, List.of(paradoxId), UUID.randomUUID(), List.of(), null));
 
         then(gameProjections).should(never()).save(any());
     }

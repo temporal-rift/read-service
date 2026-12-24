@@ -157,6 +157,12 @@ final class ObjectiveRecovery {
                 "EraResolutionCompleted",
                 2,
                 Map.of(
+                        "actionFactEventIds",
+                        List.of(),
+                        "mimicCopyEventIds",
+                        List.of(),
+                        "chainFactEventIds",
+                        List.of(),
                         "terminalResolutions",
                         List.of(Map.of(
                                 "eventId",
