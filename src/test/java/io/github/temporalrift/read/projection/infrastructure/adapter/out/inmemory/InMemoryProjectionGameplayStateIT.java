@@ -10,7 +10,7 @@ import io.github.temporalrift.read.ReadServiceApplication;
 import io.github.temporalrift.read.shared.inmemory.InMemoryDatabase;
 
 /** A close of a simulation context discards the projections through this list, so it must name every table. */
-class InMemoryProjectionGameplayStateTest {
+class InMemoryProjectionGameplayStateIT {
 
     @Test
     void everyTableOutsideTheClaimsAndTheExecutionsOwnBookkeepingIsAProjectionTable() {

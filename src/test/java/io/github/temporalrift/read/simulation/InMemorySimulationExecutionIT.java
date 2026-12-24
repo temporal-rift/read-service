@@ -37,7 +37,7 @@ import io.github.temporalrift.read.simulation.SimulationFacts.Fact;
 import io.github.temporalrift.read.simulation.SimulationFacts.Game;
 
 /** The execution controls of the {@code in-memory} profile, started the way a simulator slot hosts read-service. */
-class InMemorySimulationExecutionTest extends SimulationExecutionContract {
+class InMemorySimulationExecutionIT extends SimulationExecutionContract {
 
     private static final List<ConfigurableApplicationContext> started = new ArrayList<>();
     private static Service service;

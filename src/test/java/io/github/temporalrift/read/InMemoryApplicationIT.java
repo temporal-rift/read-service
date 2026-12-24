@@ -20,7 +20,7 @@ import org.springframework.kafka.core.KafkaOperations;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
 
 /** Starts the application the way a simulation host does: a child of the host context, no database, no broker. */
-class InMemoryApplicationTest {
+class InMemoryApplicationIT {
 
     @Test
     void startsUnderAParentContextAndServesTheProjectionApiWithoutDatabaseOrBroker() throws Exception {
