@@ -1,6 +1,7 @@
 package io.github.temporalrift.read.projection.infrastructure.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
 
@@ -51,7 +52,7 @@ class JpaRoundPlanAdapterContractIT extends RoundPlanContract {
     }
 
     @Test
-    void olderProjectionCanDeleteGameRootWithoutLeavingNewTableRows() {
+    void deletingTheGameRootRemovesReadinessAndPlans() {
         var actor = UUID.randomUUID();
         inTransaction(() -> {
             port.saveReadiness(new RoundReadiness(gameId));
@@ -143,14 +144,20 @@ class JpaRoundPlanAdapterContractIT extends RoundPlanContract {
     }
 
     @Test
-    void previousReadinessRepresentationKeepsItsCoordinateAfterReload() {
+    void readinessPreservesMultipleRoundsAcrossReload() {
         var actor = UUID.randomUUID();
-        var stored = """
-                {"gameId":"%s","mode":"TWO_SLOT","eraNumber":1,"roundNumber":2,
-                 "closed":false,"readyPlayerIds":["%s"]}
-                """.formatted(gameId, actor);
-        jdbc.update("INSERT INTO game_round_readiness (game_id, state) VALUES (?, CAST(? AS jsonb))", gameId, stored);
-        assertThat(inTransaction(() -> port.findReadiness(gameId)))
-                .contains(new RoundReadiness(gameId).ready(1, 2, actor));
+        var state = new RoundReadiness(gameId).ready(1, 2, actor).ready(2, 1, actor);
+        inTransaction(() -> port.saveReadiness(state));
+        assertThat(inTransaction(() -> port.findReadiness(gameId))).contains(state);
+    }
+
+    @Test
+    void missingRoundHistoryCannotSynthesizeReadiness() {
+        jdbc.update(
+                "INSERT INTO game_round_readiness (game_id, state) VALUES (?, CAST(? AS jsonb))",
+                gameId,
+                "{\"gameId\":\"" + gameId + "\"}");
+        assertThatThrownBy(() -> inTransaction(() -> port.findReadiness(gameId)))
+                .isInstanceOf(tools.jackson.core.JacksonException.class);
     }
 }
