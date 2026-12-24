@@ -2456,6 +2456,15 @@ class ProjectionEventApplierTest {
     }
 
     @Test
+    void applyParadoxCascaded_rejectsEmptyFindings() {
+        var payload =
+                new ParadoxCascadedPayload(gameId, 1, UUID.randomUUID(), List.of(), UUID.randomUUID(), List.of(), null);
+        assertThatThrownBy(() -> applier.applyParadoxCascaded(payload))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("paradoxIds");
+    }
+
+    @Test
     void applyParadoxCascaded_lastPending_closesPhaseBackToResolution() {
         var paradoxId = UUID.randomUUID();
         var cascaded = UUID.randomUUID();
