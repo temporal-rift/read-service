@@ -31,7 +31,7 @@ import io.github.temporalrift.read.shared.inmemory.InMemoryTransactionManager;
 import io.github.temporalrift.read.shared.inmemory.RowKey;
 import io.github.temporalrift.read.shared.inmemory.Table;
 
-class SimulationEventDeliveryTest {
+class SimulationEventDeliveryIT {
 
     private static final List<String> HANDLED = new ArrayList<>();
     private static final String CLAIMED_EVENT = "7b0c1f2e-4a5d-4c3b-9e8f-0a1b2c3d4e5f";
