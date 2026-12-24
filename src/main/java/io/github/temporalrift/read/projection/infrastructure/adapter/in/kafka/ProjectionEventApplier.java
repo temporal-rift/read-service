@@ -1117,9 +1117,6 @@ class ProjectionEventApplier {
             stores.gameProjections().saveParadoxClosures(payload.gameId(), closed);
             advanceToResolution(existing, payload.eraNumber());
         }
-        if (payload.objectiveEvaluations() == null) {
-            return;
-        }
         var evaluations = payload.objectiveEvaluations().stream()
                 .map(value -> new ObjectiveBoard.Evaluation(
                         payload.eraNumber(),

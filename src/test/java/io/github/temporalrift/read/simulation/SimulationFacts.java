@@ -245,6 +245,8 @@ final class SimulationFacts {
                                     eventId,
                                     "winningOutcomeId",
                                     outcomeId,
+                                    "consequentialErasures",
+                                    List.of(),
                                     "finalProbabilities",
                                     List.of())),
                     scored,

@@ -291,6 +291,8 @@ class InMemoryEquivalenceIT {
                         eventId,
                         "winningOutcomeId",
                         outcomeId,
+                        "consequentialErasures",
+                        List.of(),
                         "finalProbabilities",
                         List.of())));
         records.add(Fact.of(

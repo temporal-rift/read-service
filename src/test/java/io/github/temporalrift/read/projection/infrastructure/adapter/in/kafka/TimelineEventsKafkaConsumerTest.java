@@ -123,9 +123,9 @@ class TimelineEventsKafkaConsumerTest {
         var secondId = UUID.randomUUID();
         var affectedEventId = UUID.randomUUID();
         var body = """
-                {"gameId":"%s","eraNumber":1,"paradoxId":"%s","paradoxIds":["%s","%s"],
+                {"gameId":"%s","eraNumber":1,"paradoxIds":["%s","%s"],
                  "affectedEventId":"%s","carryForwardProbabilityState":[]}
-                """.formatted(gameId, paradoxId, paradoxId, secondId, affectedEventId);
+                """.formatted(gameId, paradoxId, secondId, affectedEventId);
         var message = MessageBuilder.withPayload((Object) body.getBytes(StandardCharsets.UTF_8))
                 .setHeader("eventId", eventId.toString())
                 .setHeader("eventType", "ParadoxCascaded")

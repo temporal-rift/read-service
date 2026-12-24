@@ -667,6 +667,8 @@ class PlayerGameStateIT {
                         eventId,
                         "winningOutcomeId",
                         outcomeId,
+                        "consequentialErasures",
+                        List.of(),
                         "finalProbabilities",
                         List.of()));
         awaitActiveEventRemoved(gameId, eventId);
@@ -845,8 +847,8 @@ class PlayerGameStateIT {
                         gameId,
                         "eraNumber",
                         1,
-                        "paradoxId",
-                        paradox2,
+                        "paradoxIds",
+                        List.of(paradox2),
                         "affectedEventId",
                         UUID.randomUUID(),
                         "carryForwardProbabilityState",
@@ -1231,6 +1233,8 @@ class PlayerGameStateIT {
                         carried,
                         "winningOutcomeId",
                         UUID.randomUUID(),
+                        "consequentialErasures",
+                        List.of(),
                         "finalProbabilities",
                         List.of()));
         awaitActiveEventRemoved(gameId, carried);
