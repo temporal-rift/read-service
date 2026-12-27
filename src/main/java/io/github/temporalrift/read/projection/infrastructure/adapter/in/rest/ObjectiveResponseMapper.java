@@ -10,7 +10,6 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.EraObjectiveEvaluation;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.EventTheme;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ForesightReservationState;
-import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ObjectiveMarkRules;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.OutcomeTarget;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.PlayerGameStateResponse;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.WeaverConnection;
@@ -21,19 +20,6 @@ final class ObjectiveResponseMapper {
     static void apply(PlayerGameStateResponse response, ObjectiveBoard.View view) {
         response.setMyObjectiveEvaluations(null);
         response.getActiveEvents().forEach(event -> event.setSuccessorThemes(null));
-        if (view == null) {
-            return;
-        }
-        response.setObjectiveMarkRules(
-                new ObjectiveMarkRules(view.rules().maxEras(), view.rules().maxMarksPerEra()));
-        response.setMyObjectiveMarks(view.mine());
-        response.getPlayers()
-                .forEach(player -> player.setObjectiveMarks(view.totals().get(player.getPlayerId())));
-        if (response.getResult() != null) {
-            response.getResult()
-                    .getFinalScores()
-                    .forEach(score -> score.setObjectiveMarks(view.totals().get(score.getPlayerId())));
-        }
         response.getActiveEvents().forEach(event -> opening(event, view));
         if (view.connection() != null) {
             var connection = view.connection();

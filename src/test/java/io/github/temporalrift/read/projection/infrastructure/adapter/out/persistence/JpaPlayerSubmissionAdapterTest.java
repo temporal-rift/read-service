@@ -40,21 +40,19 @@ class JpaPlayerSubmissionAdapterTest {
     }
 
     @Test
-    void upsert_savesNewActionSubmissionWithItsWindowRoundAndChoice() {
+    void upsert_savesParadoxCardAndTarget() {
         var cardId = UUID.randomUUID();
         var eventId = UUID.randomUUID();
         var submission = new PlayerSubmission(
                 gameId,
                 playerId,
                 2,
-                1,
-                SubmissionWindow.ACTION,
+                SubmissionWindow.PARADOX_RESOLUTION,
                 SubmissionChoice.CARD,
-                new PlayerSubmission.SubmittedCard(cardId, "PUSH", "II", null),
-                null,
-                new PlayerSubmission.Targets(eventId, null, null, null, null, null, null));
-        given(repository.findByGameIdAndPlayerIdAndEraNumberAndSubmissionWindowAndRoundNumber(
-                        gameId, playerId, 2, "ACTION", 1))
+                new PlayerSubmission.SubmittedCard(cardId, "STABILIZE", "II", null),
+                new PlayerSubmission.Targets(eventId, null));
+        given(repository.findByGameIdAndPlayerIdAndEraNumberAndSubmissionWindow(
+                        gameId, playerId, 2, "PARADOX_RESOLUTION"))
                 .willReturn(Optional.empty());
 
         adapter.upsert(submission);
@@ -65,10 +63,9 @@ class JpaPlayerSubmissionAdapterTest {
     }
 
     @Test
-    void upsert_storesAWindowWithoutRoundOrChoiceUnderRoundZero() {
-        var submission = new PlayerSubmission(gameId, playerId, 2, null, SubmissionWindow.DECLARATION, null);
-        given(repository.findByGameIdAndPlayerIdAndEraNumberAndSubmissionWindowAndRoundNumber(
-                        gameId, playerId, 2, "DECLARATION", 0))
+    void upsert_storesADeclarationWithoutAChoice() {
+        var submission = new PlayerSubmission(gameId, playerId, 2, SubmissionWindow.DECLARATION, null);
+        given(repository.findByGameIdAndPlayerIdAndEraNumberAndSubmissionWindow(gameId, playerId, 2, "DECLARATION"))
                 .willReturn(Optional.empty());
 
         adapter.upsert(submission);
@@ -80,13 +77,19 @@ class JpaPlayerSubmissionAdapterTest {
 
     @Test
     void upsert_updatesTheExistingSlotInsteadOfAddingAnother() {
-        var original = new PlayerSubmission(
-                gameId, playerId, 2, null, SubmissionWindow.PARADOX_RESOLUTION, SubmissionChoice.PASS);
+        var original =
+                new PlayerSubmission(gameId, playerId, 2, SubmissionWindow.PARADOX_RESOLUTION, SubmissionChoice.PASS);
         var replacement = new PlayerSubmission(
-                gameId, playerId, 2, null, SubmissionWindow.PARADOX_RESOLUTION, SubmissionChoice.CARD);
+                gameId,
+                playerId,
+                2,
+                SubmissionWindow.PARADOX_RESOLUTION,
+                SubmissionChoice.CARD,
+                new PlayerSubmission.SubmittedCard(UUID.randomUUID(), "STABILIZE", "II", null),
+                null);
         var existing = PlayerSubmissionEntity.fromDomain(UUID.randomUUID(), original, objectMapper);
-        given(repository.findByGameIdAndPlayerIdAndEraNumberAndSubmissionWindowAndRoundNumber(
-                        gameId, playerId, 2, "PARADOX_RESOLUTION", 0))
+        given(repository.findByGameIdAndPlayerIdAndEraNumberAndSubmissionWindow(
+                        gameId, playerId, 2, "PARADOX_RESOLUTION"))
                 .willReturn(Optional.of(existing));
 
         adapter.upsert(replacement);
@@ -97,16 +100,15 @@ class JpaPlayerSubmissionAdapterTest {
 
     @Test
     void findByGameIdAndPlayerIdAndEraNumber_readsStoredSubmissionsInWindowOrder() {
-        var action = new PlayerSubmission(gameId, playerId, 2, 3, SubmissionWindow.ACTION, SubmissionChoice.SPECIAL);
-        var handSelection = new PlayerSubmission(gameId, playerId, 2, null, SubmissionWindow.HAND_SELECTION, null);
-        given(repository.findByGameIdAndPlayerIdAndEraNumberOrderBySubmissionWindowAscRoundNumberAsc(
-                        gameId, playerId, 2))
+        var declaration = new PlayerSubmission(gameId, playerId, 2, SubmissionWindow.DECLARATION, null);
+        var handSelection = new PlayerSubmission(gameId, playerId, 2, SubmissionWindow.HAND_SELECTION, null);
+        given(repository.findByGameIdAndPlayerIdAndEraNumberOrderBySubmissionWindowAsc(gameId, playerId, 2))
                 .willReturn(List.of(
-                        PlayerSubmissionEntity.fromDomain(UUID.randomUUID(), action, objectMapper),
+                        PlayerSubmissionEntity.fromDomain(UUID.randomUUID(), declaration, objectMapper),
                         PlayerSubmissionEntity.fromDomain(UUID.randomUUID(), handSelection, objectMapper)));
 
         assertThat(adapter.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 2))
-                .containsExactly(action, handSelection);
+                .containsExactly(declaration, handSelection);
     }
 
     @Test

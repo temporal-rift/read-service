@@ -37,12 +37,10 @@ class JpaGamePlayerAdapter implements GamePlayerRepository {
         var existing = repository.findByGameIdAndPlayerId(gameId, gamePlayer.playerId());
         if (existing.isPresent()) {
             var entity = existing.get();
-            entity.setScore(gamePlayer.score());
             entity.setConnected(gamePlayer.isConnected());
             entity.setFaction(gamePlayer.faction());
             entity.setPlayerName(gamePlayer.playerName());
             entity.setSeatIndex(gamePlayer.seatIndex());
-            entity.setMatchPoints(gamePlayer.matchPoints(), gamePlayer.matchPointsEra());
         } else {
             repository.save(GamePlayerEntity.fromDomain(UUID.randomUUID(), gameId, gamePlayer));
         }

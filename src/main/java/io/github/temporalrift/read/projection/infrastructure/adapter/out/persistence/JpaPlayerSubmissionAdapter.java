@@ -25,30 +25,25 @@ class JpaPlayerSubmissionAdapter implements PlayerSubmissionRepository {
     @Override
     public List<PlayerSubmission> findByGameIdAndPlayerIdAndEraNumber(UUID gameId, UUID playerId, int eraNumber) {
         return repository
-                .findByGameIdAndPlayerIdAndEraNumberOrderBySubmissionWindowAscRoundNumberAsc(
-                        gameId, playerId, eraNumber)
+                .findByGameIdAndPlayerIdAndEraNumberOrderBySubmissionWindowAsc(gameId, playerId, eraNumber)
                 .stream()
                 .map(entity -> entity.toDomain(objectMapper))
                 .toList();
     }
 
     @Override
-    public List<UUID> findSubmittedPlayerIds(
-            UUID gameId, int eraNumber, PlayerSubmission.SubmissionWindow window, Integer roundNumber) {
-        return repository.findSubmittedPlayerIds(
-                gameId, eraNumber, window.name(), roundNumber == null ? 0 : roundNumber);
+    public List<UUID> findSubmittedPlayerIds(UUID gameId, int eraNumber, PlayerSubmission.SubmissionWindow window) {
+        return repository.findSubmittedPlayerIds(gameId, eraNumber, window.name());
     }
 
     @Override
     public void upsert(PlayerSubmission submission) {
-        var roundNumber = submission.roundNumber() == null ? 0 : submission.roundNumber();
         repository
-                .findByGameIdAndPlayerIdAndEraNumberAndSubmissionWindowAndRoundNumber(
+                .findByGameIdAndPlayerIdAndEraNumberAndSubmissionWindow(
                         submission.gameId(),
                         submission.playerId(),
                         submission.eraNumber(),
-                        submission.window().name(),
-                        roundNumber)
+                        submission.window().name())
                 .ifPresentOrElse(
                         existing -> existing.updateFrom(submission, objectMapper),
                         () -> repository.save(

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import io.github.temporalrift.read.ParticipantFixtures;
 import io.github.temporalrift.read.projection.application.port.in.GetGameHistoryUseCase;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
 import io.github.temporalrift.read.projection.domain.model.CarryOverState;
@@ -31,7 +32,6 @@ import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
-import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.projection.domain.model.PlayerSubmission;
 import io.github.temporalrift.read.projection.domain.model.PublicBand;
@@ -54,18 +54,17 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.GameWinner;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.PlayerGameStateResponse;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.PlayerInGame;
-import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.WinCondition;
 
 class ProjectionRestMapperTest {
 
     private static final UUID GAME_ID = UUID.randomUUID();
 
     private static PlayerGameStateResponse toResponse(GetPlayerGameStateUseCase.Result result) {
-        return ProjectionRestMapper.toResponse(result, 5);
+        return toResponse(result, 5);
     }
 
     private static PlayerGameStateResponse toResponse(GetPlayerGameStateUseCase.Result result, int maxEras) {
-        return ProjectionRestMapper.toResponse(result, maxEras);
+        return ProjectionRestMapper.toResponse(ParticipantFixtures.withRules(result, maxEras));
     }
 
     @Test
@@ -73,21 +72,6 @@ class ProjectionRestMapperTest {
         var response = toResponse(resultWithHand(Phase.ACTION_ROUND_1, 1, List.of()));
 
         assertThat(response.getMyEligibleResolutionCards()).isNull();
-    }
-
-    @Test
-    void toResponse_mapsVictoryThresholdAndOmitsTheRetiredTopLevelField() {
-        var victory = new io.github.temporalrift.read.projection.domain.model.VictoryRules(
-                GAME_ID,
-                io.github.temporalrift.read.projection.domain.model.VictoryRules.StandingsFormat.TOTAL,
-                null,
-                true,
-                20);
-        var result = resultWithStandings(List.of(), List.of(), victory);
-
-        var response = toResponse(result);
-
-        assertThat(response.getVictory().getWinScoreThreshold()).isEqualTo(20);
     }
 
     @ParameterizedTest
@@ -156,7 +140,7 @@ class ProjectionRestMapperTest {
                 2,
                 List.of(new RevealedProbabilityOutcome(outcomeId, 60, false, true)));
         var result = new GetPlayerGameStateUseCase.Result(
-                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), 0, List.of(), List.of());
+                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), List.of(), List.of());
 
         var response = toResponse(result);
 
@@ -188,7 +172,7 @@ class ProjectionRestMapperTest {
         var intel = new RevealedInfluenceIntel(
                 GAME_ID, UUID.randomUUID(), 2, eventId, 2, List.of(influencerOne, influencerTwo));
         var result = new GetPlayerGameStateUseCase.Result(
-                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), 0, List.of(), List.of());
+                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), List.of(), List.of());
 
         var response = toResponse(result);
 
@@ -212,7 +196,7 @@ class ProjectionRestMapperTest {
                 1,
                 List.of(new RevealedHandCard(cardInstanceId, "SWING", "III")));
         var result = new GetPlayerGameStateUseCase.Result(
-                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), 0, List.of(), List.of());
+                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), List.of(), List.of());
 
         var response = toResponse(result);
 
@@ -234,7 +218,7 @@ class ProjectionRestMapperTest {
         var targetPlayerId = UUID.randomUUID();
         var intel = new RevealedHandCardIntel(GAME_ID, UUID.randomUUID(), 2, targetPlayerId, 1, List.of());
         var result = new GetPlayerGameStateUseCase.Result(
-                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), 0, List.of(), List.of());
+                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), List.of(), List.of());
 
         var response = toResponse(result);
 
@@ -249,7 +233,7 @@ class ProjectionRestMapperTest {
         var eventId = UUID.randomUUID();
         var intel = new RevealedInfluenceIntel(GAME_ID, UUID.randomUUID(), 2, eventId, 1, List.of());
         var result = new GetPlayerGameStateUseCase.Result(
-                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), 0, List.of(), List.of());
+                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), List.of(), List.of());
 
         var response = toResponse(result);
 
@@ -294,7 +278,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 new LastRoundSummary(
@@ -348,7 +331,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,
@@ -378,7 +360,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,
@@ -405,7 +386,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,
@@ -430,7 +410,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,
@@ -452,7 +431,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,
@@ -474,7 +452,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,
@@ -495,7 +472,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                null,
                 null,
                 null,
                 null,
@@ -527,7 +503,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(new GameActiveEvent(
                         eventId,
@@ -578,7 +553,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,
@@ -633,7 +607,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,
@@ -654,7 +627,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                null,
                 null,
                 null,
                 null,
@@ -739,11 +711,9 @@ class ProjectionRestMapperTest {
                         GAME_ID,
                         playerId,
                         2,
-                        1,
-                        PlayerSubmission.SubmissionWindow.ACTION,
+                        PlayerSubmission.SubmissionWindow.PARADOX_RESOLUTION,
                         PlayerSubmission.SubmissionChoice.CARD,
                         new PlayerSubmission.SubmittedCard(UUID.randomUUID(), "PUSH", "I", null),
-                        null,
                         null)));
 
         var response = toResponse(result);
@@ -757,13 +727,11 @@ class ProjectionRestMapperTest {
         });
         assertThat(response.getMySubmissions()).singleElement().satisfies(submission -> {
             assertThat(submission.getEraNumber()).isEqualTo(2);
-            assertThat(submission.getRoundNumber()).isEqualTo(1);
-            assertThat(submission.getWindow().getValue()).isEqualTo("ACTION");
+            assertThat(submission.getWindow().getValue()).isEqualTo("PARADOX_RESOLUTION");
             assertThat(submission.getStatus().getValue()).isEqualTo("ACCEPTED");
             assertThat(submission.getChoice().getValue()).isEqualTo("CARD");
         });
         assertThat(response.getMySpecialBudgets()).isEmpty();
-        assertThat(response.getMyObjectiveProgress()).isNull();
     }
 
     private static GetPlayerGameStateUseCase.Result resultWithRecoverable(
@@ -779,7 +747,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,
@@ -813,7 +780,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                20,
                 List.of(),
                 List.of(),
                 null,
@@ -847,11 +813,10 @@ class ProjectionRestMapperTest {
                 assertThat(winner.getPlayerId()).isEqualTo(winnerId);
                 assertThat(winner.getFaction().name()).isEqualTo("WEAVERS");
                 assertThat(winner.getWinType()).isNull();
-                assertThat(winner.getWinConditions()).isNull();
             });
             assertThat(terminal.getFinalScores()).singleElement().satisfies(score -> {
                 assertThat(score.getPlayerId()).isEqualTo(winnerId);
-                assertThat(score.getScore()).isEqualTo(20);
+                assertThat(score.getObjectiveMarks()).isEqualTo(20);
             });
             assertThat(terminal.getRevealBoundary().getValue()).isEqualTo("FACTIONS_AND_SCORES_PUBLIC");
         });
@@ -867,7 +832,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                20,
                 List.of(),
                 List.of(),
                 null,
@@ -910,7 +874,7 @@ class ProjectionRestMapperTest {
             assertThat(terminal.getEndReason()).isEqualTo(GameResult.EndReasonEnum.ALL_PLAYERS_ABANDONED);
             assertThat(terminal.getWinners()).isEmpty();
             assertThat(terminal.getFinalScores())
-                    .extracting(FinalScore::getPlayerId, FinalScore::getScore)
+                    .extracting(FinalScore::getPlayerId, FinalScore::getObjectiveMarks)
                     .containsExactly(tuple(firstPlayer, 12), tuple(secondPlayer, 7));
             assertThat(terminal.getRevealBoundary())
                     .isEqualTo(GameResult.RevealBoundaryEnum.FACTIONS_AND_SCORES_PUBLIC);
@@ -925,17 +889,15 @@ class ProjectionRestMapperTest {
                 GAME_ID,
                 "WIN_CONDITION_MET",
                 List.of(
-                        new TerminalResult.TerminalWinner(scoreWinner, "WEAVERS", "SCORE_THRESHOLD"),
-                        new TerminalResult.TerminalWinner(objectiveWinner, "REVISIONISTS", "FACTION_OBJECTIVE")),
+                        new TerminalResult.TerminalWinner(scoreWinner, "WEAVERS"),
+                        new TerminalResult.TerminalWinner(objectiveWinner, "REVISIONISTS")),
                 List.of())));
 
         assertThat(response.getResult()).satisfies(terminal -> {
             assertThat(terminal.getEndReason()).isEqualTo(GameResult.EndReasonEnum.WIN_CONDITION_MET);
             assertThat(terminal.getWinners())
                     .extracting(GameWinner::getPlayerId, GameWinner::getWinType)
-                    .containsExactly(
-                            tuple(scoreWinner, GameWinner.WinTypeEnum.SCORE_THRESHOLD),
-                            tuple(objectiveWinner, GameWinner.WinTypeEnum.FACTION_OBJECTIVE));
+                    .containsExactly(tuple(scoreWinner, null), tuple(objectiveWinner, null));
         });
     }
 
@@ -950,40 +912,6 @@ class ProjectionRestMapperTest {
 
         assertThat(response.getResult().getWinners()).singleElement().satisfies(winner -> {
             assertThat(winner.getWinType()).isEqualTo(GameWinner.WinTypeEnum.LAST_PLAYER_STANDING);
-            assertThat(winner.getWinConditions()).isNull();
-        });
-    }
-
-    @Test
-    void toResponse_doubleConditionWinner_servesBothConditionsInOrder() {
-        var winnerId = UUID.randomUUID();
-        var response = toResponse(resultWithTerminal(new TerminalResult(
-                GAME_ID,
-                "WIN_CONDITION_MET",
-                List.of(new TerminalResult.TerminalWinner(
-                        winnerId, "PROPHETS", "SCORE_THRESHOLD", List.of("SCORE_THRESHOLD", "FACTION_OBJECTIVE"))),
-                List.of())));
-
-        assertThat(response.getResult().getWinners()).singleElement().satisfies(winner -> {
-            assertThat(winner.getWinType()).isEqualTo(GameWinner.WinTypeEnum.SCORE_THRESHOLD);
-            assertThat(winner.getWinConditions())
-                    .containsExactly(WinCondition.SCORE_THRESHOLD, WinCondition.FACTION_OBJECTIVE);
-        });
-    }
-
-    @Test
-    void toResponse_objectiveWinner_servesSingleCondition() {
-        var winnerId = UUID.randomUUID();
-        var response = toResponse(resultWithTerminal(new TerminalResult(
-                GAME_ID,
-                "WIN_CONDITION_MET",
-                List.of(new TerminalResult.TerminalWinner(
-                        winnerId, "ACTIVISTS", "FACTION_OBJECTIVE", List.of("FACTION_OBJECTIVE"))),
-                List.of())));
-
-        assertThat(response.getResult().getWinners()).singleElement().satisfies(winner -> {
-            assertThat(winner.getWinType()).isEqualTo(GameWinner.WinTypeEnum.FACTION_OBJECTIVE);
-            assertThat(winner.getWinConditions()).containsExactly(WinCondition.FACTION_OBJECTIVE);
         });
     }
 
@@ -998,7 +926,6 @@ class ProjectionRestMapperTest {
 
         assertThat(response.getResult().getWinners()).singleElement().satisfies(winner -> {
             assertThat(winner.getWinType()).isNull();
-            assertThat(winner.getWinConditions()).isNull();
         });
     }
 
@@ -1016,7 +943,7 @@ class ProjectionRestMapperTest {
             assertThat(terminal.getWinners()).isEmpty();
             assertThat(terminal.getFinalScores())
                     .singleElement()
-                    .extracting(FinalScore::getScore)
+                    .extracting(FinalScore::getObjectiveMarks)
                     .isEqualTo(12);
         });
     }
@@ -1030,7 +957,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                20,
                 List.of(),
                 List.of(),
                 null,
@@ -1112,7 +1038,6 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,
@@ -1137,12 +1062,12 @@ class ProjectionRestMapperTest {
 
     private static GetPlayerGameStateUseCase.Result resultWithFaction(String faction) {
         return new GetPlayerGameStateUseCase.Result(
-                GAME_ID, 2, Phase.ACTION_ROUND_1, faction, List.of(), null, List.of(), 0, List.of(), List.of());
+                GAME_ID, 2, Phase.ACTION_ROUND_1, faction, List.of(), null, List.of(), List.of(), List.of());
     }
 
     private static GetPlayerGameStateUseCase.Result resultWithHand(Phase phase, int eraNumber, List<HandCard> hand) {
         return new GetPlayerGameStateUseCase.Result(
-                GAME_ID, eraNumber, phase, "ERASERS", hand, null, List.of(), 0, List.of(), List.of());
+                GAME_ID, eraNumber, phase, "ERASERS", hand, null, List.of(), List.of(), List.of());
     }
 
     @Test
@@ -1158,7 +1083,7 @@ class ProjectionRestMapperTest {
                 List.of(cardInfluencer, mimicInfluencer),
                 List.of(mimicInfluencer));
         var result = new GetPlayerGameStateUseCase.Result(
-                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), 0, List.of(), List.of());
+                GAME_ID, 2, Phase.ACTION_ROUND_2, "ERASERS", List.of(), null, List.of(intel), List.of(), List.of());
 
         var response = toResponse(result);
 
@@ -1180,10 +1105,7 @@ class ProjectionRestMapperTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
-                List.of(
-                        new GamePlayer(revealed, 4, true, "WEAVERS", "Ada"),
-                        new GamePlayer(hidden, 3, true, null, "Bo")),
+                List.of(new GamePlayer(revealed, true, "WEAVERS", "Ada"), new GamePlayer(hidden, true, null, "Bo")),
                 List.of());
 
         var response = toResponse(result);
@@ -1204,21 +1126,23 @@ class ProjectionRestMapperTest {
                 Phase.HAND_SELECTION,
                 "ERASERS",
                 List.of(),
-                new PendingHandSelection(List.of(new PendingHandCard(cardInstanceId, "TRACE", "II", 3)), expiresAt),
+                ParticipantFixtures.offer(new PendingHandCard(cardInstanceId, "TRACE", "II", 9), 6, expiresAt),
                 List.of(),
-                0,
                 List.of(),
                 List.of());
 
         var response = toResponse(result);
 
+        assertThat(response.getPendingHandSelection().getRequiredSelectionCount())
+                .isEqualTo(6);
         assertThat(response.getPendingHandSelection().getCards())
-                .singleElement()
+                .hasSize(9)
+                .element(8)
                 .satisfies(card -> {
                     assertThat(card.getCardInstanceId()).isEqualTo(cardInstanceId);
                     assertThat(card.getCardType()).isEqualTo(CardType.TRACE);
                     assertThat(card.getGrade()).isEqualTo(CardGrade.II);
-                    assertThat(card.getDealSlot()).isEqualTo(3);
+                    assertThat(card.getDealSlot()).isEqualTo(9);
                 });
     }
 
@@ -1240,187 +1164,5 @@ class ProjectionRestMapperTest {
                     assertThat(card.getGrade()).isEqualTo(CardGrade.III);
                     assertThat(card.getDealSlot()).isEqualTo(5);
                 }));
-    }
-
-    @Test
-    void toResponse_eraPlacementServesTheVictoryRulesAndEverySeatsMatchPoints() {
-        var scored = UUID.randomUUID();
-        var fresh = UUID.randomUUID();
-        var rules = new io.github.temporalrift.read.projection.domain.model.VictoryRules(
-                GAME_ID,
-                io.github.temporalrift.read.projection.domain.model.VictoryRules.StandingsFormat.ERA_PLACEMENT,
-                List.of(3, 2, 1),
-                false,
-                null);
-        var players = List.of(
-                new GamePlayer(scored, 9, true, null, "Ada")
-                        .withMatchPoints(1, new io.github.temporalrift.read.projection.domain.model.MatchPoints(5, 2)),
-                new GamePlayer(fresh, 4, true, null, "Bo"));
-
-        var response = toResponse(
-                resultWithStandings(players.stream().map(rules::publicView).toList(), List.of(), rules));
-
-        assertThat(response.getVictory().getStandingsFormat().getValue()).isEqualTo("ERA_PLACEMENT");
-        assertThat(response.getVictory().getPlacementAwards()).containsExactly(3, 2, 1);
-        assertThat(response.getVictory().getNormalVictory()).isFalse();
-        assertThat(response.getVictory().getWinScoreThreshold()).isNull();
-        assertThat(response.getPlayers())
-                .extracting(
-                        PlayerInGame::getPlayerId,
-                        player -> player.getMatchPoints().getNumerator(),
-                        player -> player.getMatchPoints().getDenominator())
-                .containsExactly(tuple(scored, 5, 2), tuple(fresh, 0, 1));
-    }
-
-    @Test
-    void toResponse_totalRaceOmitsPlacementAwardsAndMatchPoints() {
-        var rules = new io.github.temporalrift.read.projection.domain.model.VictoryRules(
-                GAME_ID,
-                io.github.temporalrift.read.projection.domain.model.VictoryRules.StandingsFormat.TOTAL,
-                null,
-                true,
-                30);
-        var players = List.of(rules.publicView(new GamePlayer(UUID.randomUUID(), 9, true, null, "Ada")));
-
-        var response = toResponse(resultWithStandings(players, List.of(), rules));
-
-        assertThat(response.getVictory().getStandingsFormat().getValue()).isEqualTo("TOTAL");
-        assertThat(response.getVictory().getPlacementAwards()).isNull();
-        assertThat(response.getVictory().getWinScoreThreshold()).isEqualTo(30);
-        assertThat(response.getPlayers())
-                .singleElement()
-                .satisfies(player -> assertThat(player.getMatchPoints()).isNull());
-    }
-
-    @Test
-    void toResponse_withoutVictoryRulesOmitsThem() {
-        var response = toResponse(resultWithStandings(List.of(), List.of(), null));
-
-        assertThat(response.getVictory()).isNull();
-    }
-
-    @Test
-    void toResponse_mapsTheBlockedAnnihilateEffectOnlyWhereSet() {
-        var annihilate = new PlayerSubmission(
-                GAME_ID,
-                UUID.randomUUID(),
-                2,
-                1,
-                PlayerSubmission.SubmissionWindow.ACTION,
-                PlayerSubmission.SubmissionChoice.SPECIAL,
-                null,
-                "ANNIHILATE",
-                null);
-        var submissions =
-                List.of(annihilate.withEffect(PlayerSubmission.Effect.BLOCKED_BY_CHAIN_PROTECTION), annihilate);
-
-        var response = toResponse(resultWithStandings(List.of(), submissions, null));
-
-        assertThat(response.getMySubmissions())
-                .extracting(submission -> submission.getEffect() == null
-                        ? null
-                        : submission.getEffect().getValue())
-                .containsExactly("BLOCKED_BY_CHAIN_PROTECTION", null);
-    }
-
-    @Test
-    void toResponse_copiesFinalMatchPointsOnlyWhenPresent() {
-        var placed = UUID.randomUUID();
-        var unplaced = UUID.randomUUID();
-        var response = toResponse(resultWithTerminal(new TerminalResult(
-                GAME_ID,
-                "TIMELINE_COLLAPSED",
-                List.of(),
-                List.of(
-                        new TerminalResult.TerminalScore(
-                                placed,
-                                "WEAVERS",
-                                12,
-                                new io.github.temporalrift.read.projection.domain.model.MatchPoints(7, 3)),
-                        new TerminalResult.TerminalScore(unplaced, "ERASERS", 9)))));
-
-        assertThat(response.getResult().getFinalScores())
-                .extracting(score -> score.getMatchPoints() == null
-                        ? null
-                        : score.getMatchPoints().getNumerator() + "/"
-                                + score.getMatchPoints().getDenominator())
-                .containsExactly("7/3", null);
-    }
-
-    @Test
-    void toResponse_mapsHistoryStandingsAndOmitsThemWhenAbsent() {
-        var playerId = UUID.randomUUID();
-        var result = new GetGameHistoryUseCase.Result(
-                GAME_ID,
-                List.of(
-                        new GetGameHistoryUseCase.EraResult(
-                                1,
-                                List.of(),
-                                0,
-                                List.of(),
-                                List.of(),
-                                List.of(new io.github.temporalrift.read.projection.domain.model.EraStanding(
-                                        playerId,
-                                        14,
-                                        new io.github.temporalrift.read.projection.domain.model.MatchPoints(3, 1)))),
-                        new GetGameHistoryUseCase.EraResult(2, List.of(), 0, List.of(), List.of())));
-
-        var response = ProjectionRestMapper.toResponse(result);
-
-        assertThat(response.getEras().getFirst().getStandings()).singleElement().satisfies(standing -> {
-            assertThat(standing.getPlayerId()).isEqualTo(playerId);
-            assertThat(standing.getEraScore()).isEqualTo(14);
-            assertThat(standing.getEraAward().getNumerator()).isEqualTo(3);
-            assertThat(standing.getEraAward().getDenominator()).isEqualTo(1);
-        });
-        assertThat(response.getEras().get(1).getStandings()).isNull();
-    }
-
-    private static GetPlayerGameStateUseCase.Result resultWithStandings(
-            List<GamePlayer> players,
-            List<PlayerSubmission> submissions,
-            io.github.temporalrift.read.projection.domain.model.VictoryRules victory) {
-        return new GetPlayerGameStateUseCase.Result(
-                GAME_ID,
-                2,
-                Phase.ACTION_ROUND_2,
-                "ERASERS",
-                List.of(),
-                null,
-                List.of(),
-                0,
-                players,
-                List.of(),
-                null,
-                null,
-                null,
-                1,
-                null,
-                2,
-                null,
-                null,
-                null,
-                null,
-                false,
-                null,
-                false,
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                submissions,
-                null,
-                null,
-                null,
-                null,
-                List.of(),
-                List.of(),
-                null,
-                null,
-                victory,
-                null,
-                null,
-                null,
-                null);
     }
 }

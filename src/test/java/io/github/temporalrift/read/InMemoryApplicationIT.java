@@ -66,7 +66,6 @@ class InMemoryApplicationIT {
                 .profiles("in-memory")
                 .run(
                         "--server.port=0",
-                        "--game.rules.max-eras=5",
                         "--spring.security.oauth2.resourceserver.jwt.issuer-uri=https://host-issuer.invalid",
                         "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://host-issuer.invalid/jwks");
     }

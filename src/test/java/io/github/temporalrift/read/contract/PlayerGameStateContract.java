@@ -9,9 +9,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.temporalrift.read.ParticipantFixtures;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
-import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
 import io.github.temporalrift.read.projection.domain.model.PlayerGameState;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerGameStateRepository;
 
@@ -34,11 +34,13 @@ public abstract class PlayerGameStateContract extends PortContract {
                 playerId,
                 "ERASERS",
                 List.of(new HandCard(UUID.randomUUID(), "PUSH", "II"), new HandCard(UUID.randomUUID(), "SCAN", "I")),
-                new PendingHandSelection(
-                        List.of(new PendingHandCard(UUID.randomUUID(), "TRACE", "I", 3)),
+                ParticipantFixtures.offer(
+                        new PendingHandCard(UUID.randomUUID(), "TRACE", "I", 9),
+                        6,
                         Instant.parse("2026-08-15T00:00:00Z")),
                 2,
-                3);
+                3,
+                2);
 
         inTransaction(() -> port().save(state));
 
@@ -85,6 +87,6 @@ public abstract class PlayerGameStateContract extends PortContract {
     }
 
     private PlayerGameState state(String faction, List<HandCard> hand) {
-        return new PlayerGameState(gameId, playerId, faction, hand, null, null, null);
+        return new PlayerGameState(gameId, playerId, faction, hand, null, null, null, null);
     }
 }

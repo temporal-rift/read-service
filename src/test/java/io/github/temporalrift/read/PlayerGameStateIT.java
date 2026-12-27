@@ -112,8 +112,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -161,6 +161,7 @@ class PlayerGameStateIT {
                         "pendingPlayerIds",
                         List.of(actor, other, observer)));
         awaitPhase(gameId, "ACTION_ROUND_1");
+        publishBoard(gameId, 1);
         assertActorReceipt(gameId, actor, firstPlan, target);
         assertThat(stateBody(gameId, observer)).doesNotContain(target.toString(), firstPlan.toString());
         publishFutureRoundFacts(gameId, other);
@@ -259,6 +260,10 @@ class PlayerGameStateIT {
                 Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", actor),
                 staleReadyId);
         awaitProcessed(staleReadyId, "projection.game-events");
+        assertNextRoundIsClean(gameId, actor, firstPlan, target);
+    }
+
+    private void assertNextRoundIsClean(UUID gameId, UUID actor, UUID firstPlan, UUID target) throws Exception {
         var nextView = stateBody(gameId, actor);
         assertThat(nextView).doesNotContain(firstPlan.toString(), target.toString());
         assertThat(objectMapper.readTree(nextView).path("readyPlayerIds").isEmpty())
@@ -331,8 +336,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -407,6 +412,7 @@ class PlayerGameStateIT {
                                 // event contract's ActionSummary schema, which only requires playerId/skipped.
                                 Map.of("playerId", player3, "skipped", true))));
         awaitLastRoundSummary(gameId, 2);
+        publishBoard(gameId, 1);
 
         publish(
                 GAME_EVENTS_TOPIC,
@@ -485,8 +491,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -544,6 +550,10 @@ class PlayerGameStateIT {
                         List.of(Map.of(
                                 "eventId",
                                 eventId,
+                                "theme",
+                                "CONFLICT",
+                                "successorThemes",
+                                List.of("POLITICS", "SURVIVAL"),
                                 "title",
                                 "Test Event",
                                 "carryOverState",
@@ -551,6 +561,7 @@ class PlayerGameStateIT {
                                 "outcomes",
                                 List.of(Map.of(
                                         "outcomeId", outcomeId, "description", "d", "initialProbability", 100))))));
+        publishOpening(gameId, 1, eventId, outcomeId, 100);
 
         publish(
                 GAME_EVENTS_TOPIC,
@@ -563,6 +574,8 @@ class PlayerGameStateIT {
                         1,
                         "playerId",
                         player1,
+                        "requiredSelectionCount",
+                        5,
                         "selectionExpiresAt",
                         expiresAt,
                         "cards",
@@ -589,6 +602,11 @@ class PlayerGameStateIT {
                 .andExpect(jsonPath("$.pendingHandSelection.requiredSelectionCount")
                         .value(5))
                 .andExpect(jsonPath("$.pendingHandSelection.expiresAt").value(expiresAt));
+
+        mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
+                        .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(player2)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingHandSelection").doesNotExist());
 
         publish(
                 GAME_EVENTS_TOPIC,
@@ -637,14 +655,16 @@ class PlayerGameStateIT {
                         List.of(player1, player2)));
         awaitPhase(gameId, "ACTION_ROUND_1");
 
-        for (var selectedCardInstanceId : selectedCardInstanceIds) {
-            var cardPlayedPayload = selectedCardInstanceId.equals(selectedCardInstanceIds.get(1))
-                    ? multiTargetCardPlayedPayload(
-                            gameId, player1, selectedCardInstanceId, List.of(eventId, UUID.randomUUID()))
-                    : cardPlayedPayload(gameId, player1, selectedCardInstanceId, eventId, outcomeId);
-            publish(GAME_EVENTS_TOPIC, "CardPlayed", gameId, cardPlayedPayload);
-        }
-        awaitMyHandSize(gameId, player1, 0);
+        var readyId = UUID.randomUUID();
+        publish(
+                        GAME_EVENTS_TOPIC,
+                        "RoundParticipantReady",
+                        gameId,
+                        Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", player1),
+                        readyId)
+                .join();
+        awaitProcessed(readyId, "projection.game-events");
+        awaitMyHandSize(gameId, player1, 5);
 
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(player1)))))
@@ -673,28 +693,23 @@ class PlayerGameStateIT {
                         List.of()));
         awaitActiveEventRemoved(gameId, eventId);
 
+        var bankId = UUID.randomUUID();
         publish(
-                GAME_EVENTS_TOPIC,
-                "ScoresUpdated",
-                gameId,
-                Map.of(
-                        "gameId",
+                        GAME_EVENTS_TOPIC,
+                        "ObjectiveMarksBanked",
                         gameId,
-                        "eraNumber",
-                        1,
-                        "updates",
-                        List.of(Map.of(
-                                "playerId",
-                                player1,
-                                "faction",
-                                "ERASERS",
-                                "pointsDelta",
-                                4,
-                                "reason",
-                                "R",
-                                "newTotal",
-                                4))));
-        awaitScore(gameId, player1, 4);
+                        Map.of(
+                                "gameId",
+                                gameId,
+                                "eraNumber",
+                                1,
+                                "marks",
+                                List.of(
+                                        Map.of("playerId", player1, "delta", 1, "total", 1),
+                                        Map.of("playerId", player2, "delta", 0, "total", 0))),
+                        bankId)
+                .join();
+        awaitProcessed(bankId, "projection.game-events");
 
         publish(
                 GAME_EVENTS_TOPIC,
@@ -723,11 +738,11 @@ class PlayerGameStateIT {
                         "gameId",
                         gameId,
                         "endReason",
-                        "WIN_CONDITION_MET",
+                        "TIMELINE_STABILIZED",
                         "finalScores",
                         List.of(
-                                Map.of("playerId", player1, "faction", "ERASERS", "score", 4),
-                                Map.of("playerId", player2, "faction", "WEAVERS", "score", 0))));
+                                Map.of("playerId", player1, "faction", "ERASERS", "objectiveMarks", 1),
+                                Map.of("playerId", player2, "faction", "WEAVERS", "objectiveMarks", 0))));
         awaitPhase(gameId, "GAME_ENDED");
 
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
@@ -736,8 +751,8 @@ class PlayerGameStateIT {
                 .andExpect(jsonPath("$.eraNumber").value(1))
                 .andExpect(jsonPath("$.phase").value("GAME_ENDED"))
                 .andExpect(jsonPath("$.myFaction").value("ERASERS"))
-                .andExpect(jsonPath("$.myHand").isEmpty())
-                .andExpect(jsonPath("$.myScore").value(4))
+                .andExpect(jsonPath("$.myObjectiveMarks").value(1))
+                .andExpect(jsonPath("$.myScore").doesNotExist())
                 .andExpect(jsonPath("$.activeEvents").isEmpty())
                 .andExpect(jsonPath("$.players[?(@.playerId=='" + player2 + "')].faction")
                         .value(contains("WEAVERS")));
@@ -757,8 +772,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -771,6 +786,7 @@ class PlayerGameStateIT {
 
         publish(GAME_EVENTS_TOPIC, "ResolutionStarted", gameId, Map.of("gameId", gameId, "eraNumber", 1));
         awaitPhase(gameId, "RESOLUTION");
+        publishBoard(gameId, 1);
 
         var affectedEventId = UUID.randomUUID();
         var affectedOutcomeId = UUID.randomUUID();
@@ -885,8 +901,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -910,6 +926,7 @@ class PlayerGameStateIT {
                         "playerIds",
                         List.of(cy, ada, ben)));
         awaitEraAndPhase(gameId, 1, "ERA_START");
+        publishBoard(gameId, 1);
 
         var roundStarted = UUID.randomUUID();
         publish(
@@ -933,7 +950,7 @@ class PlayerGameStateIT {
         var passed = UUID.randomUUID();
         publish(
                         GAME_EVENTS_TOPIC,
-                        "ActionRoundPassed",
+                        "RoundParticipantReady",
                         gameId,
                         Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", ada),
                         passed)
@@ -946,8 +963,7 @@ class PlayerGameStateIT {
                 .andExpect(jsonPath("$.players[*].playerId")
                         .value(contains(cy.toString(), ada.toString(), ben.toString())))
                 .andExpect(jsonPath("$.players[2].isConnected").value(false))
-                .andExpect(jsonPath("$.phaseContext.actionRoundProgress.pendingPlayerIds")
-                        .value(contains(cy.toString(), ben.toString())));
+                .andExpect(jsonPath("$.readyPlayerIds").value(contains(ada.toString())));
 
         publish(GAME_EVENTS_TOPIC, "ResolutionStarted", gameId, Map.of("gameId", gameId, "eraNumber", 1));
         awaitPhase(gameId, "RESOLUTION");
@@ -1020,8 +1036,8 @@ class PlayerGameStateIT {
                         Map.of(
                                 "gameId",
                                 gameId,
-                                "victory",
-                                Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                                "objectiveMarkRules",
+                                Map.of("maxEras", 5, "maxMarksPerEra", 1),
                                 "lobbyId",
                                 UUID.randomUUID(),
                                 "players",
@@ -1035,6 +1051,7 @@ class PlayerGameStateIT {
         awaitProcessed(gameStartedEventId, "projection.game-events");
         awaitPlayerGameStateRowExists(gameId, playerId);
         awaitEraAndPhase(gameId, 1, "PARADOX_RESOLUTION");
+        publishBoard(gameId, 1);
         awaitPendingParadoxCount(gameId, 1);
 
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
@@ -1059,8 +1076,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -1105,6 +1122,10 @@ class PlayerGameStateIT {
                                 List.of(Map.of(
                                         "eventId",
                                         activeEventId,
+                                        "theme",
+                                        "CONFLICT",
+                                        "successorThemes",
+                                        List.of("POLITICS", "SURVIVAL"),
                                         "title",
                                         "Early next-era event",
                                         "carryOverState",
@@ -1122,6 +1143,7 @@ class PlayerGameStateIT {
         awaitProcessed(eventsDrawnEventId, "projection.game-events");
         awaitEraAndPhase(gameId, 2, "ERA_START");
         awaitActiveEventExists(gameId, activeEventId);
+        publishOpening(gameId, 2, activeEventId, outcomeId, 50);
 
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(playerId)))))
@@ -1177,8 +1199,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -1213,6 +1235,7 @@ class PlayerGameStateIT {
         var eraTwoDraw = UUID.randomUUID();
         publish(GAME_EVENTS_TOPIC, "EventsDrawn", gameId, eraTwo, eraTwoDraw).join();
         awaitProcessed(eraTwoDraw, "projection.game-events");
+        publishOpening(gameId, eraTwo);
         assertActiveEvents(gameId, playerId, List.of(first, carried, third), List.of("FRESH", "CASCADED", "FRESH"));
 
         var redelivery = UUID.randomUUID();
@@ -1259,6 +1282,10 @@ class PlayerGameStateIT {
         return Map.of(
                 "eventId",
                 eventId,
+                "theme",
+                "CONFLICT",
+                "successorThemes",
+                List.of("POLITICS", "SURVIVAL"),
                 "title",
                 "Event",
                 "carryOverState",
@@ -1311,8 +1338,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -1351,6 +1378,7 @@ class PlayerGameStateIT {
                         "pendingPlayerIds",
                         List.of(player, other)));
         awaitPhase(gameId, "ACTION_ROUND_1");
+        publishBoard(gameId, 1);
         assertThat(stateBody(gameId, player)).doesNotContain("mySpecialAvailability");
 
         var round1Fact = UUID.randomUUID();
@@ -1465,8 +1493,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -1506,6 +1534,7 @@ class PlayerGameStateIT {
                         "pendingPlayerIds",
                         List.of(suppressedPlayer, otherPlayer)));
         awaitPhase(gameId, "ACTION_ROUND_1");
+        publishBoard(gameId, 1);
 
         publish(
                 GAME_EVENTS_TOPIC,
@@ -1561,8 +1590,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -1662,7 +1691,7 @@ class PlayerGameStateIT {
                 GAME_EVENTS_TOPIC,
                 "GameEnded",
                 gameId,
-                Map.of("gameId", gameId, "endReason", "WIN_CONDITION_MET", "finalScores", List.of()));
+                Map.of("gameId", gameId, "endReason", "TIMELINE_STABILIZED", "finalScores", List.of()));
         awaitPhase(gameId, "GAME_ENDED");
 
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
@@ -1683,8 +1712,8 @@ class PlayerGameStateIT {
                         Map.of(
                                 "gameId",
                                 gameId,
-                                "victory",
-                                Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                                "objectiveMarkRules",
+                                Map.of("maxEras", 5, "maxMarksPerEra", 1),
                                 "lobbyId",
                                 UUID.randomUUID(),
                                 "players",
@@ -1704,8 +1733,8 @@ class PlayerGameStateIT {
                 "ALL_PLAYERS_ABANDONED",
                 "finalScores",
                 List.of(
-                        Map.of("playerId", firstPlayer, "faction", "PROPHETS", "score", 12),
-                        Map.of("playerId", secondPlayer, "faction", "WEAVERS", "score", 7)));
+                        Map.of("playerId", firstPlayer, "faction", "PROPHETS", "objectiveMarks", 3),
+                        Map.of("playerId", secondPlayer, "faction", "WEAVERS", "objectiveMarks", 2)));
         var endingEventId = UUID.randomUUID();
         publish(GAME_EVENTS_TOPIC, "GameEnded", gameId, ending, endingEventId).join();
         var revealEventId = UUID.randomUUID();
@@ -1738,10 +1767,10 @@ class PlayerGameStateIT {
                     .andExpect(jsonPath("$.result.endReason").value("ALL_PLAYERS_ABANDONED"))
                     .andExpect(jsonPath("$.result.winners").isEmpty())
                     .andExpect(jsonPath("$.result.finalScores.length()").value(2))
-                    .andExpect(jsonPath("$.result.finalScores[?(@.playerId=='" + firstPlayer + "')].score")
-                            .value(contains(12)))
-                    .andExpect(jsonPath("$.result.finalScores[?(@.playerId=='" + secondPlayer + "')].score")
-                            .value(contains(7)))
+                    .andExpect(jsonPath("$.result.finalScores[?(@.playerId=='" + firstPlayer + "')].objectiveMarks")
+                            .value(contains(3)))
+                    .andExpect(jsonPath("$.result.finalScores[?(@.playerId=='" + secondPlayer + "')].objectiveMarks")
+                            .value(contains(2)))
                     .andExpect(jsonPath("$.result.revealBoundary").value("FACTIONS_AND_SCORES_PUBLIC"))
                     .andExpect(jsonPath("$.players[?(@.playerId=='" + firstPlayer + "')].faction")
                             .value(contains("PROPHETS")))
@@ -1775,8 +1804,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -1807,8 +1836,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -1860,8 +1889,8 @@ class PlayerGameStateIT {
                         Map.of(
                                 "gameId",
                                 gameId,
-                                "victory",
-                                Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                                "objectiveMarkRules",
+                                Map.of("maxEras", 5, "maxMarksPerEra", 1),
                                 "lobbyId",
                                 UUID.randomUUID(),
                                 "playerIds",
@@ -1904,8 +1933,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -1930,6 +1959,7 @@ class PlayerGameStateIT {
                         "playerIds",
                         List.of(scanningPlayerId, otherPlayerId)));
         awaitPhase(gameId, "ERA_START");
+        publishBoard(gameId, 1);
 
         // A later Scan result for the same viewer/event replaces the round-one snapshot.
         publish(
@@ -2004,8 +2034,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -2030,6 +2060,7 @@ class PlayerGameStateIT {
                         "playerIds",
                         List.of(tracingPlayerId, otherPlayerId)));
         awaitPhase(gameId, "ERA_START");
+        publishBoard(gameId, 1);
 
         publish(
                 GAME_EVENTS_TOPIC,
@@ -2139,8 +2170,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -2165,6 +2196,7 @@ class PlayerGameStateIT {
                         "playerIds",
                         List.of(interceptingPlayerId, targetPlayerId, otherPlayerId)));
         awaitPhase(gameId, "ERA_START");
+        publishBoard(gameId, 1);
 
         publish(
                 GAME_EVENTS_TOPIC,
@@ -2279,8 +2311,8 @@ class PlayerGameStateIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -2292,6 +2324,7 @@ class PlayerGameStateIT {
         awaitPlayerGameStateRowExists(gameId, prophetId);
         publish(GAME_EVENTS_TOPIC, "EraStarted", gameId, eraStarted(gameId, 1, prophetId, otherPlayerId));
         awaitEraAndPhase(gameId, 1, "ERA_START");
+        publishBoard(gameId, 1);
 
         var revealEventId = UUID.randomUUID();
         var reveal = new ForesightRevealedPayload(
@@ -2354,6 +2387,7 @@ class PlayerGameStateIT {
         assertThatForesightPreviewCount(gameId, prophetId, 1, 0);
         publish(GAME_EVENTS_TOPIC, "EraStarted", gameId, eraStarted(gameId, 2, prophetId, otherPlayerId));
         awaitEraAndPhase(gameId, 2, "ERA_START");
+        publishBoard(gameId, 2);
 
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(prophetId)))))
@@ -2489,34 +2523,56 @@ class PlayerGameStateIT {
                 type);
     }
 
-    private static Map<String, Object> cardPlayedPayload(
-            UUID gameId, UUID playerId, UUID cardInstanceId, UUID targetEventId, UUID targetOutcomeId) {
-        var payload = new HashMap<String, Object>();
-        payload.put("gameId", gameId);
-        payload.put("eraNumber", 1);
-        payload.put("roundNumber", 1);
-        payload.put("playerId", playerId);
-        payload.put("cardInstanceId", cardInstanceId);
-        payload.put("cardType", "PUSH");
-        payload.put("grade", "II");
-        payload.put("targetEventId", targetEventId);
-        payload.put("sourceOutcomeId", null);
-        payload.put("targetOutcomeId", targetOutcomeId);
-        return payload;
+    private void publishBoard(UUID gameId, int era) {
+        var draw = eventsDrawn(gameId, era, drawn(UUID.randomUUID(), "FRESH"));
+        var id = UUID.randomUUID();
+        publish(GAME_EVENTS_TOPIC, "EventsDrawn", gameId, draw, id).join();
+        awaitProcessed(id, "projection.game-events");
+        publishOpening(gameId, draw);
     }
 
-    private static Map<String, Object> multiTargetCardPlayedPayload(
-            UUID gameId, UUID playerId, UUID cardInstanceId, List<UUID> targetEventIds) {
-        var payload = new HashMap<String, Object>();
-        payload.put("gameId", gameId);
-        payload.put("eraNumber", 1);
-        payload.put("roundNumber", 1);
-        payload.put("playerId", playerId);
-        payload.put("cardInstanceId", cardInstanceId);
-        payload.put("cardType", "SCAN");
-        payload.put("grade", "I");
-        payload.put("targetEventIds", targetEventIds);
-        return payload;
+    private void publishOpening(UUID gameId, int era, UUID event, UUID outcome, int weight) {
+        publishOpening(
+                gameId,
+                eventsDrawn(
+                        gameId,
+                        era,
+                        Map.of(
+                                "eventId",
+                                event,
+                                "outcomes",
+                                List.of(Map.of("outcomeId", outcome, "initialProbability", weight)))));
+    }
+
+    private void publishOpening(UUID gameId, Map<String, Object> draw) {
+        var events = objectMapper
+                .valueToTree(draw)
+                .path("events")
+                .valueStream()
+                .map(event -> Map.of(
+                        "eventId", event.path("eventId").asString(),
+                        "outcomes",
+                                event.path("outcomes")
+                                        .valueStream()
+                                        .map(outcome -> Map.of(
+                                                "outcomeId",
+                                                outcome.path("outcomeId").asString(),
+                                                "weight",
+                                                outcome.path("initialProbability")
+                                                        .asInt(),
+                                                "eligible",
+                                                true))
+                                        .toList()))
+                .toList();
+        var id = UUID.randomUUID();
+        publish(
+                        TIMELINE_EVENTS_TOPIC,
+                        "EraOpeningPublished",
+                        gameId,
+                        Map.of("gameId", gameId, "eraNumber", draw.get("eraNumber"), "events", events),
+                        id)
+                .join();
+        awaitProcessed(id, "projection.timeline-events");
     }
 
     private static Map<String, Object> dealtCard(UUID cardInstanceId, String cardType, String grade, int dealSlot) {
@@ -2674,16 +2730,6 @@ class PlayerGameStateIT {
                                 gameId,
                                 eventId))
                         .isEqualTo(1));
-    }
-
-    private void awaitScore(UUID gameId, UUID playerId, int score) {
-        await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(jdbcTemplate.queryForObject(
-                                "SELECT score FROM game_player WHERE game_id = ? AND player_id = ?",
-                                Integer.class,
-                                gameId,
-                                playerId))
-                        .isEqualTo(score));
     }
 
     private void awaitProbabilityIntelCount(UUID gameId, UUID playerId, int eraNumber, int expected) {

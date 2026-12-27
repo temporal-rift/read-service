@@ -24,14 +24,11 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Act
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundStartedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActivistDeclarationMode;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardCategory;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardPlayedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationOptionsOfferedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationWindowOpenedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.HandCardInterceptedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.InfluenceTracedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
-import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStandingsUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.WinConditionMetPayload;
 import io.github.temporalrift.read.shared.ProcessedEventPort;
 import io.github.temporalrift.read.shared.infrastructure.adapter.in.kafka.InboundEventAdmission;
@@ -141,35 +138,6 @@ class GameEventsKafkaConsumerTest {
     }
 
     @Test
-    void handle_eraStandingsUpdated_dispatchesToApplier() {
-        var eventId = UUID.randomUUID();
-        var gameId = UUID.randomUUID();
-        var playerId = UUID.randomUUID();
-        var payload = """
-                {"gameId": "%s", "eraNumber": 2, "standings": [{"playerId": "%s", "eraScore": 11, "eligible": true,
-                 "eraAward": {"numerator": 3, "denominator": 1}, "matchPoints": {"numerator": 5, "denominator": 2}}]}
-                """.formatted(gameId, playerId);
-        given(processedEvents.claim(eventId, "projection.game-events")).willReturn(true);
-
-        new GameEventsKafkaConsumer(admission(), applier, new ObjectMapper(), skipMetrics)
-                .handle(jsonMessage(eventId, "EraStandingsUpdated", payload));
-
-        then(applier)
-                .should()
-                .applyEraStandingsUpdated(new EraStandingsUpdatedPayload(
-                        gameId,
-                        2,
-                        List.of(new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStanding(
-                                playerId,
-                                11,
-                                true,
-                                new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.MatchPoints(
-                                        3, 1),
-                                new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.MatchPoints(
-                                        5, 2)))));
-    }
-
-    @Test
     void handle_declarationWindowOpened_dispatchesToApplier() {
         var eventId = UUID.randomUUID();
         var gameId = UUID.randomUUID();
@@ -212,76 +180,6 @@ class GameEventsKafkaConsumerTest {
                 .setHeader("eventType", eventType)
                 .setHeader("version", "1")
                 .build();
-    }
-
-    @Test
-    void handle_playerTargetingCardPlayedWithoutTargetEventId_dispatchesToApplier() {
-        var eventId = UUID.randomUUID();
-        var gameId = UUID.randomUUID();
-        var playerId = UUID.randomUUID();
-        var cardInstanceId = UUID.randomUUID();
-        var targetPlayerId = UUID.randomUUID();
-        var payload = """
-                {
-                  "gameId": "%s",
-                  "eraNumber": 1,
-                  "roundNumber": 2,
-                  "playerId": "%s",
-                  "cardInstanceId": "%s",
-                  "cardType": "NULLIFY",
-                  "grade": "I",
-                  "targetPlayerId": "%s"
-                }
-                """.formatted(gameId, playerId, cardInstanceId, targetPlayerId);
-        var message = MessageBuilder.withPayload((Object) payload.getBytes(StandardCharsets.UTF_8))
-                .setHeader("eventId", eventId.toString())
-                .setHeader("eventType", "CardPlayed")
-                .setHeader("version", "1")
-                .build();
-        given(processedEvents.claim(eventId, "projection.game-events")).willReturn(true);
-
-        new GameEventsKafkaConsumer(admission(), applier, new ObjectMapper(), skipMetrics).handle(message);
-
-        var payloadCaptor = ArgumentCaptor.forClass(CardPlayedPayload.class);
-        then(applier).should().applyCardPlayed(payloadCaptor.capture());
-        assertThat(payloadCaptor.getValue().targetEventId()).isNull();
-        assertThat(payloadCaptor.getValue().targetPlayerId()).isEqualTo(targetPlayerId);
-        assertThat(payloadCaptor.getValue().cardInstanceId()).isEqualTo(cardInstanceId);
-    }
-
-    @Test
-    void handle_multiTargetCardPlayed_dispatchesToApplier() {
-        var eventId = UUID.randomUUID();
-        var gameId = UUID.randomUUID();
-        var playerId = UUID.randomUUID();
-        var cardInstanceId = UUID.randomUUID();
-        var targetEventIds = List.of(UUID.randomUUID(), UUID.randomUUID());
-        var payload =
-                """
-                {
-                  "gameId": "%s",
-                  "eraNumber": 1,
-                  "roundNumber": 2,
-                  "playerId": "%s",
-                  "cardInstanceId": "%s",
-                  "cardType": "SCAN",
-                  "grade": "II",
-                  "targetEventIds": ["%s", "%s"]
-                }
-                """.formatted(gameId, playerId, cardInstanceId, targetEventIds.getFirst(), targetEventIds.getLast());
-        var message = MessageBuilder.withPayload((Object) payload.getBytes(StandardCharsets.UTF_8))
-                .setHeader("eventId", eventId.toString())
-                .setHeader("eventType", "CardPlayed")
-                .setHeader("version", "1")
-                .build();
-        given(processedEvents.claim(eventId, "projection.game-events")).willReturn(true);
-
-        new GameEventsKafkaConsumer(admission(), applier, new ObjectMapper(), skipMetrics).handle(message);
-
-        var payloadCaptor = ArgumentCaptor.forClass(CardPlayedPayload.class);
-        then(applier).should().applyCardPlayed(payloadCaptor.capture());
-        assertThat(payloadCaptor.getValue().targetEventIds()).containsExactlyElementsOf(targetEventIds);
-        assertThat(payloadCaptor.getValue().targetEventId()).isNull();
     }
 
     @Test
@@ -460,36 +358,6 @@ class GameEventsKafkaConsumerTest {
     }
 
     @Test
-    void handle_specialActionPlayed_dispatchesToApplier() {
-        var eventId = UUID.randomUUID();
-        var gameId = UUID.randomUUID();
-        var playerId = UUID.randomUUID();
-        var payload = """
-                {
-                  "gameId": "%s",
-                  "eraNumber": 1,
-                  "roundNumber": 1,
-                  "playerId": "%s",
-                  "faction": "ERASERS",
-                  "specialAction": "ANNIHILATE"
-                }
-                """.formatted(gameId, playerId);
-        var message = MessageBuilder.withPayload((Object) payload.getBytes(StandardCharsets.UTF_8))
-                .setHeader("eventId", eventId.toString())
-                .setHeader("eventType", "SpecialActionPlayed")
-                .setHeader("version", "1")
-                .build();
-        given(processedEvents.claim(eventId, "projection.game-events")).willReturn(true);
-
-        new GameEventsKafkaConsumer(admission(), applier, new ObjectMapper(), skipMetrics).handle(message);
-
-        var payloadCaptor = ArgumentCaptor.forClass(SpecialActionPlayedPayload.class);
-        then(applier).should().applySpecialActionPlayed(payloadCaptor.capture());
-        assertThat(payloadCaptor.getValue().playerId()).isEqualTo(playerId);
-        assertThat(payloadCaptor.getValue().specialAction().name()).isEqualTo("ANNIHILATE");
-    }
-
-    @Test
     void handle_winConditionMet_dispatchesToApplier() {
         var eventId = UUID.randomUUID();
         var gameId = UUID.randomUUID();
@@ -499,8 +367,8 @@ class GameEventsKafkaConsumerTest {
                   "gameId": "%s",
                   "winnerId": "%s",
                   "faction": "WEAVERS",
-                  "finalScore": 20,
-                  "winType": "SCORE_THRESHOLD"
+                  "objectiveMarks": 3,
+                  "winType": "LAST_PLAYER_STANDING"
                 }
                 """.formatted(gameId, winnerId);
         var message = MessageBuilder.withPayload((Object) payload.getBytes(StandardCharsets.UTF_8))

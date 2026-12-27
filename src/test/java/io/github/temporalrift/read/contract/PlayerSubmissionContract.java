@@ -19,20 +19,16 @@ public abstract class PlayerSubmissionContract extends PortContract {
     protected abstract PlayerSubmissionRepository port();
 
     @Test
-    void submissionsOfAPlayerAreOrderedByWindowThenRound() {
-        var action2 = pass(playerId, 1, SubmissionWindow.ACTION, 2);
-        var action1 = pass(playerId, 1, SubmissionWindow.ACTION, 1);
-        var declaration = pass(playerId, 1, SubmissionWindow.DECLARATION, null);
-        var paradox = pass(playerId, 1, SubmissionWindow.PARADOX_RESOLUTION, null);
+    void submissionsOfAPlayerAreOrderedByWindow() {
+        var declaration = decision(playerId, 1, SubmissionWindow.DECLARATION);
+        var paradox = decision(playerId, 1, SubmissionWindow.PARADOX_RESOLUTION);
         inTransaction(() -> {
             port().upsert(paradox);
-            port().upsert(action2);
             port().upsert(declaration);
-            port().upsert(action1);
         });
 
         assertThat(inTransaction(() -> port().findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 1)))
-                .containsExactly(action1, action2, declaration, paradox);
+                .containsExactly(declaration, paradox);
     }
 
     @Test
@@ -41,12 +37,10 @@ public abstract class PlayerSubmissionContract extends PortContract {
                 gameId,
                 playerId,
                 1,
-                1,
-                SubmissionWindow.ACTION,
+                SubmissionWindow.PARADOX_RESOLUTION,
                 SubmissionChoice.CARD,
-                new SubmittedCard(UUID.randomUUID(), "PUSH", "II", null),
-                null,
-                new PlayerSubmission.Targets(UUID.randomUUID(), null, UUID.randomUUID(), null, null, null, null));
+                new SubmittedCard(UUID.randomUUID(), "STABILIZE", "II", null),
+                new PlayerSubmission.Targets(UUID.randomUUID(), UUID.randomUUID()));
 
         inTransaction(() -> port().upsert(submission));
 
@@ -56,10 +50,16 @@ public abstract class PlayerSubmissionContract extends PortContract {
 
     @Test
     void upsertReplacesTheDecisionOfTheSameSlot() {
-        inTransaction(() -> port().upsert(pass(playerId, 1, SubmissionWindow.ACTION, 1)));
+        inTransaction(() -> port().upsert(decision(playerId, 1, SubmissionWindow.PARADOX_RESOLUTION)));
 
         var card = new PlayerSubmission(
-                gameId, playerId, 1, 1, SubmissionWindow.ACTION, SubmissionChoice.SPECIAL, null, "EXPOSE", null);
+                gameId,
+                playerId,
+                1,
+                SubmissionWindow.PARADOX_RESOLUTION,
+                SubmissionChoice.CARD,
+                new SubmittedCard(UUID.randomUUID(), "STABILIZE", "I", null),
+                null);
         inTransaction(() -> port().upsert(card));
 
         assertThat(inTransaction(() -> port().findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 1)))
@@ -70,25 +70,25 @@ public abstract class PlayerSubmissionContract extends PortContract {
     void submittedPlayersAreThoseWithADecisionInTheSlot() {
         var other = UUID.randomUUID();
         inTransaction(() -> {
-            port().upsert(pass(playerId, 1, SubmissionWindow.ACTION, 1));
-            port().upsert(pass(other, 1, SubmissionWindow.ACTION, 1));
-            port().upsert(pass(UUID.randomUUID(), 1, SubmissionWindow.ACTION, 2));
-            port().upsert(pass(UUID.randomUUID(), 2, SubmissionWindow.ACTION, 1));
-            port().upsert(pass(UUID.randomUUID(), 1, SubmissionWindow.DECLARATION, null));
+            port().upsert(decision(playerId, 1, SubmissionWindow.PARADOX_RESOLUTION));
+            port().upsert(decision(other, 1, SubmissionWindow.PARADOX_RESOLUTION));
+            port().upsert(decision(UUID.randomUUID(), 2, SubmissionWindow.PARADOX_RESOLUTION));
+            port().upsert(decision(UUID.randomUUID(), 1, SubmissionWindow.DECLARATION));
         });
 
-        assertThat(inTransaction(() -> port().findSubmittedPlayerIds(gameId, 1, SubmissionWindow.ACTION, 1)))
+        assertThat(inTransaction(() -> port().findSubmittedPlayerIds(gameId, 1, SubmissionWindow.PARADOX_RESOLUTION)))
                 .containsExactlyInAnyOrder(playerId, other);
-        assertThat(inTransaction(() -> port().findSubmittedPlayerIds(gameId, 1, SubmissionWindow.DECLARATION, null)))
+        assertThat(inTransaction(() -> port().findSubmittedPlayerIds(gameId, 1, SubmissionWindow.DECLARATION)))
                 .hasSize(1);
-        assertThat(inTransaction(() -> port().findSubmittedPlayerIds(otherGameId, 1, SubmissionWindow.ACTION, 1)))
+        assertThat(inTransaction(
+                        () -> port().findSubmittedPlayerIds(otherGameId, 1, SubmissionWindow.PARADOX_RESOLUTION)))
                 .isEmpty();
     }
 
     @Test
     void deletesRemoveOnlyTheRequestedScope() {
-        var era1 = pass(playerId, 1, SubmissionWindow.DECLARATION, null);
-        var era2 = pass(playerId, 2, SubmissionWindow.DECLARATION, null);
+        var era1 = decision(playerId, 1, SubmissionWindow.DECLARATION);
+        var era2 = decision(playerId, 2, SubmissionWindow.DECLARATION);
         inTransaction(() -> {
             port().upsert(era1);
             port().upsert(era2);
@@ -105,7 +105,12 @@ public abstract class PlayerSubmissionContract extends PortContract {
                 .isEmpty();
     }
 
-    private PlayerSubmission pass(UUID player, int eraNumber, SubmissionWindow window, Integer roundNumber) {
-        return new PlayerSubmission(gameId, player, eraNumber, roundNumber, window, SubmissionChoice.PASS);
+    private PlayerSubmission decision(UUID player, int eraNumber, SubmissionWindow window) {
+        return new PlayerSubmission(
+                gameId,
+                player,
+                eraNumber,
+                window,
+                window == SubmissionWindow.PARADOX_RESOLUTION ? SubmissionChoice.PASS : null);
     }
 }

@@ -14,7 +14,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedPayload;
-import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AnnihilationResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainBrokenPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainLinkAddedPayload;
@@ -142,8 +141,6 @@ class TimelineEventsKafkaConsumer {
             case "ChainCompleted" -> applier.applyChainCompleted(read(message, ChainCompletedPayload.class));
             case "ChainBroken" -> applier.applyChainBroken(read(message, ChainBrokenPayload.class));
             case "ChainReAnchored" -> applier.applyChainReAnchored(read(message, ChainReAnchoredPayload.class));
-            case "AnnihilationResolved" ->
-                applier.applyAnnihilationResolved(read(message, AnnihilationResolvedPayload.class));
             default -> {
                 // Other timeline.events types aren't consumed by this projection.
             }

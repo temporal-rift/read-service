@@ -12,26 +12,11 @@ public record TerminalResult(
         finalScores = List.copyOf(finalScores);
     }
 
-    public record TerminalWinner(UUID playerId, String faction, String winType, List<String> winConditions) {
-
+    public record TerminalWinner(UUID playerId, String faction, String winType) {
         public TerminalWinner(UUID playerId, String faction) {
-            this(playerId, faction, null, null);
-        }
-
-        public TerminalWinner(UUID playerId, String faction, String winType) {
-            this(playerId, faction, winType, null);
-        }
-
-        public TerminalWinner {
-            winConditions = winConditions == null ? null : List.copyOf(winConditions);
+            this(playerId, faction, null);
         }
     }
 
-    /** @param matchPoints the seat's final cumulative match points; null in a total race */
-    public record TerminalScore(UUID playerId, String faction, int score, MatchPoints matchPoints) {
-
-        public TerminalScore(UUID playerId, String faction, int score) {
-            this(playerId, faction, score, null);
-        }
-    }
+    public record TerminalScore(UUID playerId, String faction, int objectiveMarks) {}
 }

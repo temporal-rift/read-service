@@ -1,5 +1,6 @@
 package io.github.temporalrift.read.notification.domain.model;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -16,11 +17,8 @@ public final class NotificationPolicy {
     private static final String GAME_ID_FIELD = "gameId";
     private static final String ERA_NUMBER_FIELD = "eraNumber";
     private static final String PLAYER_ID_FIELD = "playerId";
-    private static final String UPDATES_FIELD = "updates";
-    private static final String FACTION_FIELD = "faction";
-    private static final String REASON_FIELD = "reason";
-    private static final String SUPPRESSED_BY_FIELD = "suppressedBy";
-    private static final String STANDINGS_FIELD = "standings";
+    private static final String MARKS_FIELD = "marks";
+    private static final String MARKS_BANKED = "ObjectiveMarksBanked";
     private static final String CARRY_FORWARD_PROBABILITY_STATE_FIELD = "carryForwardProbabilityState";
 
     // Chain events carry the acting player's id, which would identify the Weavers faction holder before
@@ -81,8 +79,7 @@ public final class NotificationPolicy {
             "ParadoxResolved",
             "ParadoxCascaded",
             "OutcomeApplied",
-            "ScoresUpdated",
-            "EraStandingsUpdated",
+            MARKS_BANKED,
             "EraEnded",
             "WinConditionMet",
             "TimelineCollapsed",
@@ -112,13 +109,8 @@ public final class NotificationPolicy {
 
     /** Returns the event's safe public view without mutating the consumed payload. */
     public JsonNode publicPayloadFor(String eventType, JsonNode payload) {
-        if ("ScoresUpdated".equals(eventType)) {
-            return scoresUpdatedFor(payload, null);
-        }
-        if ("EraStandingsUpdated".equals(eventType)) {
-            return payload instanceof ObjectNode objectPayload
-                    ? publicStandings(objectPayload.deepCopy())
-                    : NullNode.getInstance();
+        if (MARKS_BANKED.equals(eventType)) {
+            return payload instanceof ObjectNode object ? publicMarks(object.deepCopy()) : NullNode.getInstance();
         }
         if (!(payload instanceof ObjectNode objectPayload)) {
             return ROUND_MODE_SELECTED.equals(eventType) || ROUND_PARTICIPANT_READY.equals(eventType)
@@ -141,32 +133,32 @@ public final class NotificationPolicy {
         return publicPayload;
     }
 
-    private static ObjectNode publicStandings(ObjectNode payload) {
-        payload.retain(GAME_ID_FIELD, ERA_NUMBER_FIELD, STANDINGS_FIELD);
+    private static JsonNode publicMarks(ObjectNode payload) {
+        payload.retain(GAME_ID_FIELD, ERA_NUMBER_FIELD, MARKS_FIELD);
         removeContainers(payload, GAME_ID_FIELD, ERA_NUMBER_FIELD);
-        if (payload.get(STANDINGS_FIELD) instanceof ArrayNode standings) {
-            for (var index = 0; index < standings.size(); index++) {
-                if (standings.get(index) instanceof ObjectNode standing) {
-                    standing.retain(PLAYER_ID_FIELD, "eraScore", "eligible", "eraAward", "matchPoints");
-                    removeContainers(standing, PLAYER_ID_FIELD, "eraScore", "eligible");
-                    retainFraction(standing, "eraAward");
-                    retainFraction(standing, "matchPoints");
-                } else {
-                    standings.setNull(index);
-                }
+        if (!(payload.get(MARKS_FIELD) instanceof ArrayNode marks) || marks.isEmpty()) {
+            return NullNode.getInstance();
+        }
+        var players = new HashSet<UUID>();
+        for (var entry : marks) {
+            if (!(entry instanceof ObjectNode mark) || !validMark(mark, players)) {
+                return NullNode.getInstance();
             }
-        } else {
-            payload.remove(STANDINGS_FIELD);
+            mark.retain(PLAYER_ID_FIELD, "delta", "total");
         }
         return payload;
     }
 
-    private static void retainFraction(ObjectNode standing, String field) {
-        if (standing.get(field) instanceof ObjectNode fraction) {
-            fraction.retain("numerator", "denominator");
-            removeContainers(fraction, "numerator", "denominator");
-        } else {
-            standing.remove(field);
+    private static boolean validMark(ObjectNode mark, Set<UUID> players) {
+        if (!mark.path(PLAYER_ID_FIELD).isString()
+                || !mark.path("delta").isIntegralNumber()
+                || !mark.path("total").isIntegralNumber()) {
+            return false;
+        }
+        try {
+            return players.add(UUID.fromString(mark.path(PLAYER_ID_FIELD).asText()));
+        } catch (IllegalArgumentException _) {
+            return false;
         }
     }
 
@@ -177,33 +169,6 @@ public final class NotificationPolicy {
                 node.remove(field);
             }
         }
-    }
-
-    /**
-     * Reshapes a ScoresUpdated payload for one viewer: an {@code updates} entry keeps its {@code faction},
-     * {@code reason} and {@code suppressedBy} only when it belongs to {@code viewerPlayerId}; every other entry has
-     * all three stripped so a hidden faction never leaks through score history. Payloads without an
-     * {@code updates} array pass through unchanged.
-     */
-    public JsonNode scoresUpdatedFor(JsonNode payload, UUID viewerPlayerId) {
-        var view = payload.deepCopy();
-        if (view instanceof ObjectNode objectPayload && objectPayload.get(UPDATES_FIELD) instanceof ArrayNode updates) {
-            updates.forEach(update -> {
-                if (update instanceof ObjectNode entry && !belongsTo(entry, viewerPlayerId)) {
-                    // The credited reason identifies the faction just as the suppressed reason does.
-                    entry.remove(Set.of(FACTION_FIELD, REASON_FIELD, SUPPRESSED_BY_FIELD));
-                }
-            });
-        }
-        return view;
-    }
-
-    private static boolean belongsTo(ObjectNode update, UUID viewerPlayerId) {
-        var playerId = update.get(PLAYER_ID_FIELD);
-        return viewerPlayerId != null
-                && playerId != null
-                && playerId.isString()
-                && viewerPlayerId.toString().equalsIgnoreCase(playerId.asText());
     }
 
     public enum Delivery {

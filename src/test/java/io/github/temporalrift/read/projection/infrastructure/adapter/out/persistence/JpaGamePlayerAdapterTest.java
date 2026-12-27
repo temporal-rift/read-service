@@ -36,7 +36,7 @@ class JpaGamePlayerAdapterTest {
 
     @Test
     void save_storesANewPlayerWithEveryField() {
-        var player = new GamePlayer(playerId, 4, true, "ERASERS", "Ada");
+        var player = new GamePlayer(playerId, true, "ERASERS", "Ada");
         given(repository.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         adapter.save(gameId, player);
@@ -49,9 +49,9 @@ class JpaGamePlayerAdapterTest {
 
     @Test
     void save_updatesAnExistingRowInPlace() {
-        var entity = GamePlayerEntity.fromDomain(UUID.randomUUID(), gameId, new GamePlayer(playerId, 0, true, null));
+        var entity = GamePlayerEntity.fromDomain(UUID.randomUUID(), gameId, new GamePlayer(playerId, true, null));
         given(repository.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.of(entity));
-        var updated = new GamePlayer(playerId, 9, false, "PROPHETS", "Ada");
+        var updated = new GamePlayer(playerId, false, "PROPHETS", "Ada");
 
         adapter.save(gameId, updated);
 
@@ -62,20 +62,20 @@ class JpaGamePlayerAdapterTest {
     @Test
     void findByGameId_returnsEveryPlayerWithTheirName() {
         var entity =
-                GamePlayerEntity.fromDomain(UUID.randomUUID(), gameId, new GamePlayer(playerId, 2, true, null, "Ben"));
+                GamePlayerEntity.fromDomain(UUID.randomUUID(), gameId, new GamePlayer(playerId, true, null, "Ben"));
         given(repository.findByGameIdInSeatOrder(gameId)).willReturn(List.of(entity));
 
-        assertThat(adapter.findByGameId(gameId)).containsExactly(new GamePlayer(playerId, 2, true, null, "Ben"));
+        assertThat(adapter.findByGameId(gameId)).containsExactly(new GamePlayer(playerId, true, null, "Ben"));
     }
 
     @Test
     void findByGameIdAndPlayerId_mapsTheStoredRow() {
         var entity =
-                GamePlayerEntity.fromDomain(UUID.randomUUID(), gameId, new GamePlayer(playerId, 1, false, null, "Cy"));
+                GamePlayerEntity.fromDomain(UUID.randomUUID(), gameId, new GamePlayer(playerId, false, null, "Cy"));
         given(repository.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.of(entity));
 
         assertThat(adapter.findByGameIdAndPlayerId(gameId, playerId))
-                .contains(new GamePlayer(playerId, 1, false, null, "Cy"));
+                .contains(new GamePlayer(playerId, false, null, "Cy"));
         assertThat(entity.getId()).isNotNull();
         assertThat(entity.getPlayerId()).isEqualTo(playerId);
     }

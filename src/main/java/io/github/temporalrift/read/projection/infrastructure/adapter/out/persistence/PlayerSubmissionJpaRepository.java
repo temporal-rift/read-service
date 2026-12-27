@@ -10,18 +10,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 interface PlayerSubmissionJpaRepository extends JpaRepository<PlayerSubmissionEntity, UUID> {
 
-    List<PlayerSubmissionEntity> findByGameIdAndPlayerIdAndEraNumberOrderBySubmissionWindowAscRoundNumberAsc(
+    List<PlayerSubmissionEntity> findByGameIdAndPlayerIdAndEraNumberOrderBySubmissionWindowAsc(
             UUID gameId, UUID playerId, int eraNumber);
 
-    Optional<PlayerSubmissionEntity> findByGameIdAndPlayerIdAndEraNumberAndSubmissionWindowAndRoundNumber(
-            UUID gameId, UUID playerId, int eraNumber, String window, int roundNumber);
+    Optional<PlayerSubmissionEntity> findByGameIdAndPlayerIdAndEraNumberAndSubmissionWindow(
+            UUID gameId, UUID playerId, int eraNumber, String window);
 
     @Query("""
             select distinct s.playerId from PlayerSubmissionEntity s
             where s.gameId = :gameId and s.eraNumber = :eraNumber
-            and s.submissionWindow = :window and s.roundNumber = :roundNumber
+            and s.submissionWindow = :window
             """)
-    List<UUID> findSubmittedPlayerIds(UUID gameId, int eraNumber, String window, int roundNumber);
+    List<UUID> findSubmittedPlayerIds(UUID gameId, int eraNumber, String window);
 
     @Transactional
     void deleteByGameIdAndEraNumber(UUID gameId, int eraNumber);

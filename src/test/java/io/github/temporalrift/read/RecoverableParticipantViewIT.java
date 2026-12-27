@@ -88,10 +88,7 @@ class RecoverableParticipantViewIT {
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(playerId)))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.publicBands", hasSize(1)))
-                .andExpect(jsonPath("$.publicBands[0].eventId").value(eventId.toString()))
-                .andExpect(jsonPath("$.publicBands[0].observedInRound").value(2))
-                .andExpect(jsonPath("$.publicBands[0].outcomes[0].band").value("MEDIUM"));
+                .andExpect(jsonPath("$.publicBands").doesNotExist());
 
         // A participant reconnecting during Action Round 3 reads the timeline's bands.
         var roundId = UUID.randomUUID();
@@ -119,6 +116,8 @@ class RecoverableParticipantViewIT {
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(playerId)))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.publicBands", hasSize(1)))
+                .andExpect(jsonPath("$.publicBands[0].eventId").value(eventId.toString()))
+                .andExpect(jsonPath("$.publicBands[0].observedInRound").value(2))
                 .andExpect(jsonPath("$.publicBands[0].outcomes[0].band").value("MEDIUM"));
 
         var republicationId = UUID.randomUUID();
@@ -278,7 +277,7 @@ class RecoverableParticipantViewIT {
     }
 
     @Test
-    void ownCardPlay_recoveredOnlyByCallerWithRoundAndDeadline() throws Exception {
+    void readinessDoesNotExposeAChoiceOrCreateAnActorReceipt() throws Exception {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         var opponent = UUID.randomUUID();
@@ -304,33 +303,15 @@ class RecoverableParticipantViewIT {
                 .join();
         awaitProcessed(roundId, "projection.game-events");
 
-        var cardId = UUID.randomUUID();
-        var playedId = UUID.randomUUID();
+        var readyId = UUID.randomUUID();
         publish(
                         GAME_EVENTS_TOPIC,
-                        "CardPlayed",
+                        "RoundParticipantReady",
                         gameId,
-                        Map.of(
-                                "gameId",
-                                gameId,
-                                "eraNumber",
-                                1,
-                                "roundNumber",
-                                1,
-                                "playerId",
-                                playerId,
-                                "cardInstanceId",
-                                cardId,
-                                "cardType",
-                                "PUSH",
-                                "grade",
-                                "I",
-                                "targetEventId",
-                                UUID.randomUUID()),
-                        playedId)
+                        Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", playerId),
+                        readyId)
                 .join();
-        awaitProcessed(playedId, "projection.game-events");
-        awaitSubmissionCount(gameId, playerId, 1, 1);
+        awaitProcessed(readyId, "projection.game-events");
 
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(playerId)))))
@@ -340,11 +321,11 @@ class RecoverableParticipantViewIT {
                 .andExpect(jsonPath("$.phaseContext.declarationOpen").value(false))
                 .andExpect(jsonPath("$.phaseContext.paradoxOpen").value(false))
                 .andExpect(jsonPath("$.revision").isNumber())
-                .andExpect(jsonPath("$.mySubmissions", hasSize(1)))
-                .andExpect(jsonPath("$.mySubmissions[0].window").value("ACTION"))
-                .andExpect(jsonPath("$.mySubmissions[0].choice").value("CARD"))
-                .andExpect(jsonPath("$.mySubmissions[0].card.cardInstanceId").value(cardId.toString()))
-                .andExpect(jsonPath("$.mySubmissions[0].status").value("ACCEPTED"));
+                .andExpect(jsonPath("$.readyPlayerIds[0]").value(playerId.toString()))
+                .andExpect(jsonPath("$.myRoundPlan.planId").doesNotExist())
+                .andExpect(jsonPath("$.myRoundPlan.cardAvailable").value(false))
+                .andExpect(jsonPath("$.myRoundPlan.specialAvailable").value(false))
+                .andExpect(jsonPath("$.mySubmissions").doesNotExist());
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(opponent)))))
                 .andExpect(status().isOk())
@@ -352,7 +333,7 @@ class RecoverableParticipantViewIT {
     }
 
     @Test
-    void passesProgressRewriteAndEligibleCards_areRecoveredWithoutLeakingPrivateChoices() throws Exception {
+    void readinessAndEligibleCards_areRecoveredWithoutLeakingPrivateChoices() throws Exception {
         var gameId = UUID.randomUUID();
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
@@ -382,7 +363,7 @@ class RecoverableParticipantViewIT {
         var roundPassId = UUID.randomUUID();
         publish(
                         GAME_EVENTS_TOPIC,
-                        "ActionRoundPassed",
+                        "RoundParticipantReady",
                         gameId,
                         Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", first),
                         roundPassId)
@@ -392,55 +373,8 @@ class RecoverableParticipantViewIT {
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(first)))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.mySubmissions[0].window").value("ACTION"))
-                .andExpect(jsonPath("$.mySubmissions[0].choice").value("PASS"))
-                .andExpect(jsonPath("$.mySubmissions[0].card").doesNotExist())
-                .andExpect(jsonPath("$.phaseContext.actionRoundProgress.submittedCount")
-                        .value(1))
-                .andExpect(jsonPath("$.phaseContext.actionRoundProgress.totalPlayers")
-                        .value(3))
-                .andExpect(jsonPath("$.phaseContext.actionRoundProgress.pendingPlayerIds", hasSize(2)));
-
-        var targetEventId = UUID.randomUUID();
-        var targetOutcomeId = UUID.randomUUID();
-        var rewriteId = UUID.randomUUID();
-        publish(
-                        GAME_EVENTS_TOPIC,
-                        "SpecialActionPlayed",
-                        gameId,
-                        Map.of(
-                                "gameId",
-                                gameId,
-                                "eraNumber",
-                                1,
-                                "roundNumber",
-                                1,
-                                "playerId",
-                                second,
-                                "faction",
-                                "REVISIONISTS",
-                                "specialAction",
-                                "REWRITE",
-                                "targetEventId",
-                                targetEventId,
-                                "targetOutcomeId",
-                                targetOutcomeId),
-                        rewriteId)
-                .join();
-        awaitProcessed(rewriteId, "projection.game-events");
-
-        mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
-                        .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(second)))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.mySubmissions[0].choice").value("SPECIAL"))
-                .andExpect(jsonPath("$.mySubmissions[0].specialAction").value("REWRITE"))
-                .andExpect(jsonPath("$.mySubmissions[0].targets.targetEventId").value(targetEventId.toString()))
-                .andExpect(
-                        jsonPath("$.mySubmissions[0].targets.targetOutcomeId").value(targetOutcomeId.toString()));
-        mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
-                        .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(first)))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.mySubmissions[0].specialAction").doesNotExist());
+                .andExpect(jsonPath("$.readyPlayerIds[0]").value(first.toString()))
+                .andExpect(jsonPath("$.mySubmissions").doesNotExist());
 
         var affectedEventId = UUID.randomUUID();
         var phaseStartId = UUID.randomUUID();
@@ -519,8 +453,8 @@ class RecoverableParticipantViewIT {
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(first)))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.mySubmissions[1].window").value("PARADOX_RESOLUTION"))
-                .andExpect(jsonPath("$.mySubmissions[1].choice").value("PASS"))
+                .andExpect(jsonPath("$.mySubmissions[0].window").value("PARADOX_RESOLUTION"))
+                .andExpect(jsonPath("$.mySubmissions[0].choice").value("PASS"))
                 .andExpect(jsonPath("$.myEligibleResolutionCards").doesNotExist())
                 .andExpect(jsonPath("$.phaseContext.paradoxResolutionProgress.submittedCount")
                         .value(1));
@@ -544,7 +478,7 @@ class RecoverableParticipantViewIT {
         var stalePassId = UUID.randomUUID();
         publish(
                         GAME_EVENTS_TOPIC,
-                        "ActionRoundPassed",
+                        "RoundParticipantReady",
                         gameId,
                         Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", third),
                         stalePassId)
@@ -582,19 +516,15 @@ class RecoverableParticipantViewIT {
         var winId = UUID.randomUUID();
         publish(
                         GAME_EVENTS_TOPIC,
-                        "WinConditionMet",
+                        "TimelineStabilized",
                         gameId,
                         Map.of(
                                 "gameId",
                                 gameId,
-                                "winnerId",
-                                winner,
-                                "faction",
-                                "WEAVERS",
-                                "finalScore",
-                                20,
-                                "winType",
-                                "SCORE_THRESHOLD"),
+                                "winners",
+                                List.of(Map.of("playerId", winner, "faction", "WEAVERS")),
+                                "losers",
+                                List.of(Map.of("playerId", loser, "faction", "PROPHETS"))),
                         winId)
                 .join();
         awaitProcessed(winId, "projection.game-events");
@@ -608,11 +538,11 @@ class RecoverableParticipantViewIT {
                                 "gameId",
                                 gameId,
                                 "endReason",
-                                "WIN_CONDITION_MET",
+                                "TIMELINE_STABILIZED",
                                 "finalScores",
                                 List.of(
-                                        Map.of("playerId", winner, "faction", "WEAVERS", "score", 20),
-                                        Map.of("playerId", loser, "faction", "PROPHETS", "score", 12))),
+                                        Map.of("playerId", winner, "faction", "WEAVERS", "objectiveMarks", 3),
+                                        Map.of("playerId", loser, "faction", "PROPHETS", "objectiveMarks", 1))),
                         endedId)
                 .join();
         awaitProcessed(endedId, "projection.game-events");
@@ -623,18 +553,18 @@ class RecoverableParticipantViewIT {
                             .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(viewer)))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.phase").value("GAME_ENDED"))
-                    .andExpect(jsonPath("$.result.endReason").value("WIN_CONDITION_MET"))
+                    .andExpect(jsonPath("$.result.endReason").value("TIMELINE_STABILIZED"))
                     .andExpect(jsonPath("$.result.winners[0].playerId").value(winner.toString()))
-                    .andExpect(jsonPath("$.result.winners[0].winType").value("SCORE_THRESHOLD"))
-                    .andExpect(jsonPath("$.result.winners[0].winConditions[0]").value("SCORE_THRESHOLD"))
-                    .andExpect(jsonPath("$.result.winners[0].winConditions", hasSize(1)))
+                    .andExpect(jsonPath("$.result.winners[0].winType").doesNotExist())
+                    .andExpect(jsonPath("$.result.finalScores[?(@.playerId=='" + winner + "')].objectiveMarks")
+                            .value(org.hamcrest.Matchers.contains(3)))
                     .andExpect(jsonPath("$.result.finalScores", hasSize(2)))
                     .andExpect(jsonPath("$.result.revealBoundary").value("FACTIONS_AND_SCORES_PUBLIC"));
         }
     }
 
     @Test
-    void terminalResult_doubleConditionWinnerSeenIdenticallyAfterRedelivery() throws Exception {
+    void terminalResult_sharedWinnersSeenIdenticallyAfterRedelivery() throws Exception {
         var gameId = UUID.randomUUID();
         var winner = UUID.randomUUID();
         var loser = UUID.randomUUID();
@@ -643,22 +573,18 @@ class RecoverableParticipantViewIT {
         var payload = Map.of(
                 "gameId",
                 gameId,
-                "winnerId",
-                winner,
-                "faction",
-                "PROPHETS",
-                "finalScore",
-                24,
-                "winType",
-                "SCORE_THRESHOLD",
-                "winConditions",
-                List.of("SCORE_THRESHOLD", "FACTION_OBJECTIVE"));
-        publish(GAME_EVENTS_TOPIC, "WinConditionMet", gameId, payload, UUID.randomUUID())
+                "winners",
+                List.of(
+                        Map.of("playerId", winner, "faction", "PROPHETS"),
+                        Map.of("playerId", loser, "faction", "WEAVERS")),
+                "losers",
+                List.of());
+        publish(GAME_EVENTS_TOPIC, "TimelineStabilized", gameId, payload, UUID.randomUUID())
                 .join();
         awaitPhase(gameId, "ERA_START");
         // Redeliver the same fact with a new envelope id; the stored list must not duplicate.
         var redeliveryId = UUID.randomUUID();
-        publish(GAME_EVENTS_TOPIC, "WinConditionMet", gameId, payload, redeliveryId)
+        publish(GAME_EVENTS_TOPIC, "TimelineStabilized", gameId, payload, redeliveryId)
                 .join();
         awaitProcessed(redeliveryId, "projection.game-events");
 
@@ -671,11 +597,11 @@ class RecoverableParticipantViewIT {
                                 "gameId",
                                 gameId,
                                 "endReason",
-                                "WIN_CONDITION_MET",
+                                "TIMELINE_STABILIZED",
                                 "finalScores",
                                 List.of(
-                                        Map.of("playerId", winner, "faction", "PROPHETS", "score", 24),
-                                        Map.of("playerId", loser, "faction", "WEAVERS", "score", 8))),
+                                        Map.of("playerId", winner, "faction", "PROPHETS", "objectiveMarks", 3),
+                                        Map.of("playerId", loser, "faction", "WEAVERS", "objectiveMarks", 3))),
                         endedId)
                 .join();
         awaitProcessed(endedId, "projection.game-events");
@@ -685,10 +611,8 @@ class RecoverableParticipantViewIT {
             mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                             .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(viewer)))))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.result.winners[0].winType").value("SCORE_THRESHOLD"))
-                    .andExpect(jsonPath("$.result.winners[0].winConditions", hasSize(2)))
-                    .andExpect(jsonPath("$.result.winners[0].winConditions[0]").value("SCORE_THRESHOLD"))
-                    .andExpect(jsonPath("$.result.winners[0].winConditions[1]").value("FACTION_OBJECTIVE"));
+                    .andExpect(jsonPath("$.result.winners", hasSize(2)))
+                    .andExpect(jsonPath("$.result.winners[*].winType").isEmpty());
         }
     }
 
@@ -701,8 +625,8 @@ class RecoverableParticipantViewIT {
                         Map.of(
                                 "gameId",
                                 gameId,
-                                "victory",
-                                Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                                "objectiveMarkRules",
+                                Map.of("maxEras", 5, "maxMarksPerEra", 1),
                                 "lobbyId",
                                 UUID.randomUUID(),
                                 "players",
@@ -734,6 +658,60 @@ class RecoverableParticipantViewIT {
                 .join();
         awaitProcessed(eraId, "projection.game-events");
         awaitPhase(gameId, "ERA_START");
+        var eventId = UUID.randomUUID();
+        var outcomeId = UUID.randomUUID();
+        var drawId = UUID.randomUUID();
+        publish(
+                        GAME_EVENTS_TOPIC,
+                        "EventsDrawn",
+                        gameId,
+                        Map.of(
+                                "gameId",
+                                gameId,
+                                "eraNumber",
+                                1,
+                                "events",
+                                List.of(Map.of(
+                                        "eventId",
+                                        eventId,
+                                        "theme",
+                                        "CONFLICT",
+                                        "successorThemes",
+                                        List.of("POLITICS", "SURVIVAL"),
+                                        "title",
+                                        "Test",
+                                        "carryOverState",
+                                        "FRESH",
+                                        "outcomes",
+                                        List.of(Map.of(
+                                                "outcomeId",
+                                                outcomeId,
+                                                "description",
+                                                "Test",
+                                                "initialProbability",
+                                                100))))),
+                        drawId)
+                .join();
+        awaitProcessed(drawId, "projection.game-events");
+        var openingId = UUID.randomUUID();
+        publish(
+                        TIMELINE_EVENTS_TOPIC,
+                        "EraOpeningPublished",
+                        gameId,
+                        Map.of(
+                                "gameId",
+                                gameId,
+                                "eraNumber",
+                                1,
+                                "events",
+                                List.of(Map.of(
+                                        "eventId",
+                                        eventId,
+                                        "outcomes",
+                                        List.of(Map.of("outcomeId", outcomeId, "weight", 100, "eligible", true))))),
+                        openingId)
+                .join();
+        awaitProcessed(openingId, "projection.timeline-events");
     }
 
     private CompletableFuture<SendResult<Object, Object>> publish(
@@ -821,7 +799,7 @@ class RecoverableParticipantViewIT {
     }
 
     @Test
-    void ownCardAndParadoxPlays_recoveredOnlyByCallerWithWindowAndChoice() throws Exception {
+    void paradoxPlay_recoveredOnlyByCallerWithWindowAndChoice() throws Exception {
         var gameId = UUID.randomUUID();
         var playerId = UUID.randomUUID();
         var opponent = UUID.randomUUID();
@@ -846,32 +824,6 @@ class RecoverableParticipantViewIT {
                         roundId)
                 .join();
         awaitProcessed(roundId, "projection.game-events");
-
-        var cardId = UUID.randomUUID();
-        var playedId = UUID.randomUUID();
-        publish(
-                        GAME_EVENTS_TOPIC,
-                        "CardPlayed",
-                        gameId,
-                        Map.of(
-                                "gameId",
-                                gameId,
-                                "eraNumber",
-                                1,
-                                "roundNumber",
-                                1,
-                                "playerId",
-                                playerId,
-                                "cardInstanceId",
-                                cardId,
-                                "cardType",
-                                "PUSH",
-                                "grade",
-                                "I"),
-                        playedId)
-                .join();
-        awaitProcessed(playedId, "projection.game-events");
-        awaitSubmissionCount(gameId, playerId, 1, 1);
 
         var paradoxCardId = UUID.randomUUID();
         publish(
@@ -898,7 +850,7 @@ class RecoverableParticipantViewIT {
                         paradoxCardId)
                 .join();
         awaitProcessed(paradoxCardId, "projection.game-events");
-        awaitSubmissionCount(gameId, playerId, 1, 2);
+        awaitSubmissionCount(gameId, playerId, 1, 1);
 
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(playerId)))))
@@ -908,14 +860,10 @@ class RecoverableParticipantViewIT {
                 .andExpect(jsonPath("$.phaseContext.declarationOpen").value(false))
                 .andExpect(jsonPath("$.phaseContext.paradoxOpen").value(false))
                 .andExpect(jsonPath("$.revision").isNumber())
-                .andExpect(jsonPath("$.mySubmissions", hasSize(2)))
-                .andExpect(jsonPath("$.mySubmissions[0].window").value("ACTION"))
+                .andExpect(jsonPath("$.mySubmissions", hasSize(1)))
+                .andExpect(jsonPath("$.mySubmissions[0].window").value("PARADOX_RESOLUTION"))
                 .andExpect(jsonPath("$.mySubmissions[0].choice").value("CARD"))
-                .andExpect(jsonPath("$.mySubmissions[0].roundNumber").value(1))
-                .andExpect(jsonPath("$.mySubmissions[0].status").value("ACCEPTED"))
-                .andExpect(jsonPath("$.mySubmissions[1].window").value("PARADOX_RESOLUTION"))
-                .andExpect(jsonPath("$.mySubmissions[1].choice").value("CARD"))
-                .andExpect(jsonPath("$.mySubmissions[1].roundNumber").doesNotExist());
+                .andExpect(jsonPath("$.mySubmissions[0].roundNumber").doesNotExist());
         mockMvc.perform(get("/api/v1/games/{gameId}/state", gameId)
                         .with(authentication(new PlayerAuthenticationToken(new PlayerPrincipal(opponent)))))
                 .andExpect(status().isOk())

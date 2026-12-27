@@ -89,9 +89,8 @@ public abstract class TerminalResultContract extends PortContract {
     }
 
     @Test
-    void winnerConditionsRoundTripInPublishedOrder() {
-        var winner =
-                new TerminalWinner(LOW, "PROPHETS", "SCORE_THRESHOLD", List.of("SCORE_THRESHOLD", "FACTION_OBJECTIVE"));
+    void lastPlayerStandingRoundTrips() {
+        var winner = new TerminalWinner(LOW, "PROPHETS", "LAST_PLAYER_STANDING");
 
         inTransaction(() -> port().addWinners(gameId, List.of(winner)));
 
@@ -100,9 +99,8 @@ public abstract class TerminalResultContract extends PortContract {
     }
 
     @Test
-    void repeatingAWinnerReplacesItsConditionsWithoutDuplicates() {
-        var payload =
-                new TerminalWinner(LOW, "PROPHETS", "SCORE_THRESHOLD", List.of("SCORE_THRESHOLD", "FACTION_OBJECTIVE"));
+    void repeatingAWinnerDoesNotDuplicateIt() {
+        var payload = new TerminalWinner(LOW, "PROPHETS", "LAST_PLAYER_STANDING");
         inTransaction(() -> port().addWinners(gameId, List.of(payload)));
         inTransaction(() -> port().addWinners(gameId, List.of(payload)));
 
@@ -111,12 +109,10 @@ public abstract class TerminalResultContract extends PortContract {
     }
 
     @Test
-    void repeatingAWinnerWithFewerConditionsReplacesTheStoredList() {
-        inTransaction(() -> port().addWinners(
-                        gameId,
-                        List.of(new TerminalWinner(
-                                LOW, "PROPHETS", "SCORE_THRESHOLD", List.of("SCORE_THRESHOLD", "FACTION_OBJECTIVE")))));
-        var replacement = new TerminalWinner(LOW, "PROPHETS", "FACTION_OBJECTIVE", List.of("FACTION_OBJECTIVE"));
+    void repeatingAWinnerWithoutATypeClearsTheStoredType() {
+        inTransaction(
+                () -> port().addWinners(gameId, List.of(new TerminalWinner(LOW, "PROPHETS", "LAST_PLAYER_STANDING"))));
+        var replacement = new TerminalWinner(LOW, "PROPHETS", null);
         inTransaction(() -> port().addWinners(gameId, List.of(replacement)));
 
         assertThat(inTransaction(() -> port().findByGameId(gameId)))

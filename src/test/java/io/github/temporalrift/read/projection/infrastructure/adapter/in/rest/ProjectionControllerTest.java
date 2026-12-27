@@ -14,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import io.github.temporalrift.read.ParticipantFixtures;
 import io.github.temporalrift.read.projection.application.port.in.GameProjectionNotReadyException;
 import io.github.temporalrift.read.projection.application.port.in.GetGameHistoryUseCase;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
@@ -42,7 +43,7 @@ class ProjectionControllerTest {
         var playerId = UUID.randomUUID();
         authenticate(playerId);
         given(getPlayerGameStateUseCase.get(gameId, playerId)).willReturn(result(gameId, List.of()));
-        var controller = new ProjectionController(getPlayerGameStateUseCase, getGameHistoryUseCase, 3);
+        var controller = new ProjectionController(getPlayerGameStateUseCase, getGameHistoryUseCase);
 
         assertThatThrownBy(() -> controller.getGameState(gameId))
                 .isInstanceOf(GameProjectionNotReadyException.class)
@@ -55,8 +56,8 @@ class ProjectionControllerTest {
         var playerId = UUID.randomUUID();
         authenticate(playerId);
         given(getPlayerGameStateUseCase.get(gameId, playerId))
-                .willReturn(result(gameId, List.of(new GamePlayer(playerId, 8, true, null))));
-        var controller = new ProjectionController(getPlayerGameStateUseCase, getGameHistoryUseCase, 3);
+                .willReturn(result(gameId, List.of(new GamePlayer(playerId, true, null))));
+        var controller = new ProjectionController(getPlayerGameStateUseCase, getGameHistoryUseCase);
 
         var response = controller.getGameState(gameId);
 
@@ -66,8 +67,10 @@ class ProjectionControllerTest {
     }
 
     private static GetPlayerGameStateUseCase.Result result(UUID gameId, List<GamePlayer> players) {
-        return new GetPlayerGameStateUseCase.Result(
-                gameId, 1, Phase.LOBBY, null, List.of(), null, List.of(), 0, players, List.of());
+        return ParticipantFixtures.withRules(
+                new GetPlayerGameStateUseCase.Result(
+                        gameId, 1, Phase.LOBBY, null, List.of(), null, List.of(), players, List.of()),
+                3);
     }
 
     private static void authenticate(UUID playerId) {

@@ -15,9 +15,6 @@ import java.util.stream.Collectors;
  *
  * <p>Terminal facts and event definitions are merged by stable IDs so topic replay, duplicate delivery,
  * and cross-topic arrival order produce the same materialized history.
- *
- * <p>{@code standings} is the era's public placement standings in seat order, or null when none were published for
- * the era (every era of a total race).
  */
 public record GameHistoryProjection(
         UUID gameId,
@@ -27,8 +24,7 @@ public record GameHistoryProjection(
         List<CascadedEventReference> cascadedEventReferences,
         List<DealtHand> dealtHands,
         int cascadedParadoxCount,
-        boolean closed,
-        List<EraStanding> standings) {
+        boolean closed) {
 
     public GameHistoryProjection {
         Objects.requireNonNull(gameId, "gameId must not be null");
@@ -42,28 +38,6 @@ public record GameHistoryProjection(
         if (cascadedParadoxCount < 0) {
             throw new IllegalArgumentException("cascadedParadoxCount must not be negative");
         }
-        standings = standings == null ? null : List.copyOf(standings);
-    }
-
-    public GameHistoryProjection(
-            UUID gameId,
-            int eraNumber,
-            List<HistoryEventDefinition> eventDefinitions,
-            List<ResolvedOutcomeReference> resolvedOutcomeReferences,
-            List<CascadedEventReference> cascadedEventReferences,
-            List<DealtHand> dealtHands,
-            int cascadedParadoxCount,
-            boolean closed) {
-        this(
-                gameId,
-                eraNumber,
-                eventDefinitions,
-                resolvedOutcomeReferences,
-                cascadedEventReferences,
-                dealtHands,
-                cascadedParadoxCount,
-                closed,
-                null);
     }
 
     public static GameHistoryProjection empty(UUID gameId, int eraNumber) {
@@ -131,23 +105,6 @@ public record GameHistoryProjection(
                 List.copyOf(hands),
                 cascadedParadoxCount,
                 closed);
-    }
-
-    /** First write wins: standings are published once per era, so a repeat is a redelivery. */
-    public GameHistoryProjection recordStandings(List<EraStanding> eraStandings) {
-        if (standings != null) {
-            return this;
-        }
-        return new GameHistoryProjection(
-                gameId,
-                eraNumber,
-                eventDefinitions,
-                resolvedOutcomeReferences,
-                cascadedEventReferences,
-                dealtHands,
-                cascadedParadoxCount,
-                closed,
-                eraStandings);
     }
 
     public GameHistoryProjection close(int authoritativeCascadeCount) {
@@ -224,6 +181,6 @@ public record GameHistoryProjection(
             int cascadeCount,
             boolean isClosed) {
         return new GameHistoryProjection(
-                gameId, eraNumber, definitions, outcomes, cascades, hands, cascadeCount, isClosed, standings);
+                gameId, eraNumber, definitions, outcomes, cascades, hands, cascadeCount, isClosed);
     }
 }

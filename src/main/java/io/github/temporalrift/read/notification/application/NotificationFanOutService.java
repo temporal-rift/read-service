@@ -21,7 +21,6 @@ import io.github.temporalrift.read.notification.domain.model.NotificationSession
 class NotificationFanOutService implements FanOutNotificationUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationFanOutService.class);
-    private static final String SCORES_UPDATED = "ScoresUpdated";
 
     private final NotificationPolicy policy;
     private final NotificationSessionRegistry sessions;
@@ -47,10 +46,6 @@ class NotificationFanOutService implements FanOutNotificationUseCase {
         }
         var rawPayload = payload(message.getPayload());
         var occurredAt = occurredAt(message);
-        if (SCORES_UPDATED.equals(eventType)) {
-            fanOutScoresUpdated(gameId, rawPayload, occurredAt);
-            return;
-        }
         var payload = policy.publicPayloadFor(eventType, rawPayload);
         if (payload.isNull()) {
             return;
@@ -64,15 +59,6 @@ class NotificationFanOutService implements FanOutNotificationUseCase {
                 .filter(session ->
                         targetPlayerId == null || session.recipient().playerId().equals(targetPlayerId))
                 .forEach(session -> deliver(session, notification));
-    }
-
-    /** ScoresUpdated has no single shared payload: each session sees only its own entries' faction/reason. */
-    private void fanOutScoresUpdated(UUID gameId, JsonNode rawPayload, Instant occurredAt) {
-        sessions.sessionsFor(gameId).forEach(session -> {
-            var viewerPayload =
-                    policy.scoresUpdatedFor(rawPayload, session.recipient().playerId());
-            deliver(session, NotificationMessage.event(SCORES_UPDATED, occurredAt, viewerPayload));
-        });
     }
 
     private void deliver(NotificationSession session, NotificationMessage notification) {

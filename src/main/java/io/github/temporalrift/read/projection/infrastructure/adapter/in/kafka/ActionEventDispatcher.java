@@ -1,10 +1,8 @@
 package io.github.temporalrift.read.projection.infrastructure.adapter.in.kafka;
 
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundClosedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundPassedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundStartedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActivistDeclarationRecordedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardPlayedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Consumer;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationOptionsOfferedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationWindowOpenedPayload;
@@ -21,7 +19,6 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Rou
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundParticipantReadyPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionAvailabilityReportedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
 
 /**
  * The {@code action-event} slice of {@code game.events} that {@link ProjectionEventApplier} actually
@@ -74,16 +71,6 @@ class ActionEventDispatcher implements Consumer {
     }
 
     @Override
-    public void onCardPlayed(CardPlayedPayload payload, EventHeaders headers) {
-        applier.applyCardPlayed(payload);
-    }
-
-    @Override
-    public void onActionRoundPassed(ActionRoundPassedPayload payload, EventHeaders headers) {
-        applier.applyActionRoundPassed(payload);
-    }
-
-    @Override
     public void onParadoxResolutionCardsOffered(ParadoxResolutionCardsOfferedPayload payload, EventHeaders headers) {
         applier.applyParadoxResolutionCardsOffered(payload);
     }
@@ -96,11 +83,6 @@ class ActionEventDispatcher implements Consumer {
     @Override
     public void onParadoxResolutionPassed(ParadoxResolutionPassedPayload payload, EventHeaders headers) {
         applier.applyParadoxResolutionPassed(payload);
-    }
-
-    @Override
-    public void onSpecialActionPlayed(SpecialActionPlayedPayload payload, EventHeaders headers) {
-        applier.applySpecialActionPlayed(payload);
     }
 
     @Override

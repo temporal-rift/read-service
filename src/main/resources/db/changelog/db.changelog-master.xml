@@ -38,7 +38,6 @@
     <include file="db/changelog/projection/021-create-game-detected-paradox.xml"/>
     <include file="db/changelog/projection/022-create-special-action-availability.xml"/>
     <include file="db/changelog/projection/023-chain-confirmed-and-cascaded-events.xml"/>
-    <include file="db/changelog/projection/024-era-standings-and-victory-rules.xml"/>
 
     <include file="db/changelog/projection/025-create-round-plan-projections.xml"/>
 

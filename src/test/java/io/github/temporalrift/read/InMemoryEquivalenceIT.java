@@ -108,7 +108,6 @@ class InMemoryEquivalenceIT {
                 .profiles("in-memory")
                 .run(
                         "--server.port=0",
-                        "--game.rules.max-eras=5",
                         "--spring.security.oauth2.resourceserver.jwt.issuer-uri=https://host-issuer.invalid",
                         "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://host-issuer.invalid/jwks");
     }
@@ -159,8 +158,8 @@ class InMemoryEquivalenceIT {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -202,6 +201,10 @@ class InMemoryEquivalenceIT {
                         List.of(Map.of(
                                 "eventId",
                                 eventId,
+                                "theme",
+                                "CONFLICT",
+                                "successorThemes",
+                                List.of("POLITICS", "SURVIVAL"),
                                 "title",
                                 "Test Event",
                                 "carryOverState",
@@ -209,6 +212,21 @@ class InMemoryEquivalenceIT {
                                 "outcomes",
                                 List.of(Map.of(
                                         "outcomeId", outcomeId, "description", "d", "initialProbability", 100)))))));
+        records.add(Fact.of(
+                TIMELINE_EVENTS,
+                "EraOpeningPublished",
+                gameId,
+                Map.of(
+                        "gameId",
+                        gameId,
+                        "eraNumber",
+                        1,
+                        "events",
+                        List.of(Map.of(
+                                "eventId",
+                                eventId,
+                                "outcomes",
+                                List.of(Map.of("outcomeId", outcomeId, "weight", 100, "eligible", true)))))));
         var dealt = List.of(
                 dealtCard(cards.get(0), "PUSH", "II", 1),
                 dealtCard(cards.get(1), "SCAN", "I", 2),
@@ -229,6 +247,8 @@ class InMemoryEquivalenceIT {
                         1,
                         "playerId",
                         player1,
+                        "requiredSelectionCount",
+                        5,
                         "selectionExpiresAt",
                         "2026-08-15T00:00:00Z",
                         "cards",
@@ -263,20 +283,13 @@ class InMemoryEquivalenceIT {
                         60,
                         "pendingPlayerIds",
                         List.of(player1, player2))));
-        var played = new HashMap<String, Object>();
-        played.put("gameId", gameId);
-        played.put("eraNumber", 1);
-        played.put("roundNumber", 1);
-        played.put("playerId", player1);
-        played.put("cardInstanceId", cards.get(0));
-        played.put("cardType", "PUSH");
-        played.put("grade", "II");
-        played.put("targetEventId", eventId);
-        played.put("sourceOutcomeId", null);
-        played.put("targetOutcomeId", outcomeId);
-        var cardPlayed = Fact.of(GAME_EVENTS, "CardPlayed", gameId, played);
-        records.add(cardPlayed);
-        records.add(cardPlayed.redelivered());
+        var ready = Fact.of(
+                GAME_EVENTS,
+                "RoundParticipantReady",
+                gameId,
+                Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", player1));
+        records.add(ready);
+        records.add(ready.redelivered());
         records.add(Fact.of(GAME_EVENTS, "ResolutionStarted", gameId, Map.of("gameId", gameId, "eraNumber", 1)));
         records.add(Fact.of(
                 TIMELINE_EVENTS,
@@ -297,25 +310,17 @@ class InMemoryEquivalenceIT {
                         List.of())));
         records.add(Fact.of(
                 GAME_EVENTS,
-                "ScoresUpdated",
+                "ObjectiveMarksBanked",
                 gameId,
                 Map.of(
                         "gameId",
                         gameId,
                         "eraNumber",
                         1,
-                        "updates",
-                        List.of(Map.of(
-                                "playerId",
-                                player1,
-                                "faction",
-                                "ERASERS",
-                                "pointsDelta",
-                                4,
-                                "reason",
-                                "R",
-                                "newTotal",
-                                4)))));
+                        "marks",
+                        List.of(
+                                Map.of("playerId", player1, "delta", 1, "total", 1),
+                                Map.of("playerId", player2, "delta", 0, "total", 0)))));
         records.add(Fact.of(
                 GAME_EVENTS,
                 "EraEnded",
@@ -340,11 +345,11 @@ class InMemoryEquivalenceIT {
                         "gameId",
                         gameId,
                         "endReason",
-                        "WIN_CONDITION_MET",
+                        "TIMELINE_STABILIZED",
                         "finalScores",
                         List.of(
-                                Map.of("playerId", player1, "faction", "ERASERS", "score", 4),
-                                Map.of("playerId", player2, "faction", "WEAVERS", "score", 0)))));
+                                Map.of("playerId", player1, "faction", "ERASERS", "objectiveMarks", 1),
+                                Map.of("playerId", player2, "faction", "WEAVERS", "objectiveMarks", 0)))));
         return records;
     }
 

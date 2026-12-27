@@ -36,7 +36,6 @@ class GetGameHistoryQueryHandler implements GetGameHistoryUseCase {
                         history.paradoxesCascaded(),
                         history.cascadedEvents(),
                         history.myHand(playerId),
-                        board == null ? history.standings() : null,
                         board == null ? null : board.banks().get(history.eraNumber())))
                 .toList();
         if (eras.isEmpty()) {
