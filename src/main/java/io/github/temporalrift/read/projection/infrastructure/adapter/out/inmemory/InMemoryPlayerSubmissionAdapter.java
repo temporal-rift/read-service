@@ -17,10 +17,8 @@ import io.github.temporalrift.read.shared.inmemory.Table;
 @Profile("in-memory")
 class InMemoryPlayerSubmissionAdapter implements PlayerSubmissionRepository {
 
-    // Stored and ordered by the window name, with no round (null) sorting as round 0.
-    private static final Comparator<PlayerSubmission> ORDER = Comparator.comparing(
-                    (PlayerSubmission submission) -> submission.window().name())
-            .thenComparingInt(InMemoryPlayerSubmissionAdapter::round);
+    private static final Comparator<PlayerSubmission> ORDER =
+            Comparator.comparing(submission -> submission.window().name());
 
     private final Table<UUID, PlayerSubmission> submissions;
 
@@ -40,15 +38,9 @@ class InMemoryPlayerSubmissionAdapter implements PlayerSubmissionRepository {
     }
 
     @Override
-    public List<UUID> findSubmittedPlayerIds(
-            UUID gameId, int eraNumber, PlayerSubmission.SubmissionWindow window, Integer roundNumber) {
-        var round = roundNumber == null ? 0 : roundNumber;
+    public List<UUID> findSubmittedPlayerIds(UUID gameId, int eraNumber, PlayerSubmission.SubmissionWindow window) {
         return submissions
-                .list(
-                        gameId,
-                        submission -> submission.eraNumber() == eraNumber
-                                && submission.window() == window
-                                && round(submission) == round)
+                .list(gameId, submission -> submission.eraNumber() == eraNumber && submission.window() == window)
                 .stream()
                 .map(PlayerSubmission::playerId)
                 .distinct()
@@ -59,7 +51,7 @@ class InMemoryPlayerSubmissionAdapter implements PlayerSubmissionRepository {
     public void upsert(PlayerSubmission submission) {
         submissions.put(
                 submission.gameId(),
-                RowKey.of(submission.playerId(), submission.eraNumber(), submission.window(), round(submission)),
+                RowKey.of(submission.playerId(), submission.eraNumber(), submission.window()),
                 submission);
     }
 
@@ -71,9 +63,5 @@ class InMemoryPlayerSubmissionAdapter implements PlayerSubmissionRepository {
     @Override
     public void deleteByGameId(UUID gameId) {
         submissions.removePartition(gameId);
-    }
-
-    private static int round(PlayerSubmission submission) {
-        return submission.roundNumber() == null ? 0 : submission.roundNumber();
     }
 }

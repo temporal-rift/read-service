@@ -243,7 +243,7 @@ class TimelineEventsKafkaConsumerTest {
     }
 
     @Test
-    void handle_annihilationResolved_dispatchesTheGeneratedPayload() {
+    void handle_annihilationResolved_isClaimedWithoutProjectingPrivateTargets() {
         var eventId = UUID.randomUUID();
         var payload = new AnnihilationResolvedPayload(
                 UUID.randomUUID(),
@@ -262,12 +262,10 @@ class TimelineEventsKafkaConsumerTest {
                 .setHeader("version", "1")
                 .build();
         given(processedEvents.claim(eventId, "projection.timeline-events")).willReturn(true);
-        given(objectMapper.convertValue(payload, AnnihilationResolvedPayload.class))
-                .willReturn(payload);
 
         new TimelineEventsKafkaConsumer(admission(), applier, objectMapper, skipMetrics).handle(message);
 
-        then(applier).should().applyAnnihilationResolved(payload);
+        then(applier).shouldHaveNoInteractions();
     }
 
     @Test

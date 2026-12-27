@@ -26,10 +26,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.Phase;
-import io.github.temporalrift.read.projection.domain.port.out.GamePlayerRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
 import io.github.temporalrift.read.projection.domain.port.out.TerminalResultRepository;
 import io.github.temporalrift.read.shared.GameplayState;
@@ -128,9 +126,9 @@ public abstract class SimulationExecutionContract {
         deliver(game.started);
 
         assertThat(projection(game).phase()).isEqualTo(Phase.LOBBY);
-        assertThat(bean(GamePlayerRepository.class).findByGameId(game.gameId))
-                .extracting(GamePlayer::score)
-                .containsOnly(0);
+        var board = bean(GameProjectionRepository.class).objectives(game.gameId).orElseThrow();
+        assertThat(board.banks()).isEmpty();
+        assertThat(board.finalTotals()).isEmpty();
         assertThat(bean(TerminalResultRepository.class).findByGameId(game.gameId))
                 .isEmpty();
         checkpoint().andExpect(jsonPath("$.state").value("ACTIVE"));

@@ -8,7 +8,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
-import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
 
 @Entity
@@ -33,14 +32,8 @@ class TerminalFinalScoreEntity {
     @Column(name = "faction", nullable = false)
     private String faction;
 
-    @Column(name = "score", nullable = false)
-    private int score;
-
-    @Column(name = "match_points_numerator")
-    private Integer matchPointsNumerator;
-
-    @Column(name = "match_points_denominator")
-    private Integer matchPointsDenominator;
+    @Column(name = "objective_marks", nullable = false)
+    private int objectiveMarks;
 
     protected TerminalFinalScoreEntity() {}
 
@@ -53,19 +46,11 @@ class TerminalFinalScoreEntity {
 
     void updateFrom(TerminalResult.TerminalScore score) {
         this.faction = score.faction();
-        this.score = score.score();
-        this.matchPointsNumerator =
-                score.matchPoints() == null ? null : score.matchPoints().numerator();
-        this.matchPointsDenominator =
-                score.matchPoints() == null ? null : score.matchPoints().denominator();
+        this.objectiveMarks = score.objectiveMarks();
     }
 
     TerminalResult.TerminalScore toDomain() {
-        return new TerminalResult.TerminalScore(
-                playerId,
-                faction,
-                score,
-                matchPointsNumerator == null ? null : new MatchPoints(matchPointsNumerator, matchPointsDenominator));
+        return new TerminalResult.TerminalScore(playerId, faction, objectiveMarks);
     }
 
     UUID getGameId() {

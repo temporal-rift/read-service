@@ -23,6 +23,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -33,7 +35,6 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Act
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActivistDeclarationMode;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActivistDeclarationRecordedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardCategory;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardPlayedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationOptionsOfferedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationWindowOpenedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ExposeBehaviorChangedPayload;
@@ -49,11 +50,7 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Rep
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialAction;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionAvailabilityReportedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionUnavailableReason;
-import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStandingsUpdatedPayload;
-import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoreUpdate;
-import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoresUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.CardGrade;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.CardType;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraEndedPayload;
@@ -82,12 +79,10 @@ import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.Re
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.TimelineCollapsedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.TimelineStabilizedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.TimelineStabilizedPlayerFactionResult;
-import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.WinCondition;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.WinConditionMetPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedEventBandState;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedOutcomeBandState;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedPayload;
-import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AnnihilationResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainBrokenPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedChainLink;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedPayload;
@@ -107,8 +102,8 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.P
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PublicChainState;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PublicChainStatus;
+import io.github.temporalrift.read.PendingOffers;
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
-import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
 import io.github.temporalrift.read.projection.domain.model.CarryOverState;
 import io.github.temporalrift.read.projection.domain.model.ChainStatus;
 import io.github.temporalrift.read.projection.domain.model.DeclarationOffer;
@@ -125,7 +120,6 @@ import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
-import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
 import io.github.temporalrift.read.projection.domain.model.ParadoxClosures;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
@@ -143,11 +137,10 @@ import io.github.temporalrift.read.projection.domain.model.RevealedInfluenceInte
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityIntel;
 import io.github.temporalrift.read.projection.domain.model.RevealedProbabilityOutcome;
 import io.github.temporalrift.read.projection.domain.model.RoundActionSummary;
+import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
-import io.github.temporalrift.read.projection.domain.model.VictoryRules;
-import io.github.temporalrift.read.projection.domain.port.out.BlockedAnnihilationRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationOfferRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationWindowRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DetectedParadoxRepository;
@@ -157,7 +150,6 @@ import io.github.temporalrift.read.projection.domain.port.out.GameActiveEventRep
 import io.github.temporalrift.read.projection.domain.port.out.GameChainRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GamePlayerRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
-import io.github.temporalrift.read.projection.domain.port.out.GameVictoryRulesRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerGameStateRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerSubmissionRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PublicBandRepository;
@@ -231,12 +223,6 @@ class ProjectionEventApplierTest {
     SpecialAvailabilityRepository specialAvailabilities;
 
     @Mock
-    GameVictoryRulesRepository victoryRules;
-
-    @Mock
-    BlockedAnnihilationRepository blockedAnnihilations;
-
-    @Mock
     RoundPlanRepository roundPlans;
 
     private ProjectionEventApplier applier;
@@ -268,8 +254,6 @@ class ProjectionEventApplierTest {
                 detectedParadoxes,
                 terminalResults,
                 specialAvailabilities,
-                victoryRules,
-                blockedAnnihilations,
                 roundPlans));
     }
 
@@ -359,7 +343,7 @@ class ProjectionEventApplierTest {
     }
 
     @Test
-    void applyGameStarted_createsOneNamedRowPerPlayerAndSavesVictory() {
+    void applyGameStarted_createsOneNamedRowPerPlayerAndPinsRules() {
         var player1 = UUID.randomUUID();
         var player2 = UUID.randomUUID();
         given(gamePlayers.findByGameIdAndPlayerId(eq(gameId), any())).willReturn(Optional.empty());
@@ -371,24 +355,18 @@ class ProjectionEventApplierTest {
                 List.of(new GameStartedPlayer(player1, "Ada"), new GameStartedPlayer(player2, "Ben")),
                 3,
                 30,
-                new io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.VictoryRules(
-                        io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat.TOTAL,
-                        null,
-                        true,
-                        20),
-                null));
-
-        then(victoryRules)
-                .should()
-                .saveIfAbsent(new VictoryRules(gameId, VictoryRules.StandingsFormat.TOTAL, null, true, 20));
-        then(gamePlayers).should().save(gameId, new GamePlayer(player1, 0, true, null, "Ada", 0));
-        then(gamePlayers).should().save(gameId, new GamePlayer(player2, 0, true, null, "Ben", 1));
+                new ObjectiveMarkRules(5, 1)));
+        then(gameProjections).should().saveObjectives(eq(gameId), any());
+        then(gamePlayers).should().save(gameId, new GamePlayer(player1, true, null, "Ada", 0));
+        then(gamePlayers).should().save(gameId, new GamePlayer(player2, true, null, "Ben", 1));
         then(playerGameStates).should().save(new PlayerGameState(gameId, player1, null, List.of()));
         then(playerGameStates).should().save(new PlayerGameState(gameId, player2, null, List.of()));
     }
 
     @Test
     void applyGameStarted_redeliveryDoesNotTouchTheStoredProjection() {
+        given(gameProjections.objectives(gameId))
+                .willReturn(Optional.of(new ObjectiveBoard().pin(new ObjectiveBoard.Rules(5, 1))));
         var playerId = UUID.randomUUID();
         var existing = new GameProjection(gameId, 1, Phase.ACTION_ROUND_1);
         given(gameProjections.findByGameIdForUpdate(gameId)).willReturn(Optional.of(existing));
@@ -396,15 +374,19 @@ class ProjectionEventApplierTest {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
+                gameId,
+                UUID.randomUUID(),
+                List.of(new GameStartedPlayer(playerId, "Ada")),
+                3,
+                30,
+                new ObjectiveMarkRules(5, 1)));
 
         then(gameProjections).should(never()).save(any());
     }
 
     @Test
     void pinningTheObjectiveEditionAdvancesFreshnessOnce() {
-        var start =
-                new GameStartedPayload(gameId, UUID.randomUUID(), List.of(), 3, 30, null, new ObjectiveMarkRules(5, 1));
+        var start = new GameStartedPayload(gameId, UUID.randomUUID(), List.of(), 3, 30, new ObjectiveMarkRules(5, 1));
         var pinned = new ObjectiveBoard().pin(new ObjectiveBoard.Rules(5, 1));
         given(gameProjections.objectives(gameId)).willReturn(Optional.empty()).willReturn(Optional.of(pinned));
         applier.applyGameStarted(start);
@@ -414,16 +396,21 @@ class ProjectionEventApplierTest {
     }
 
     @Test
-    void applyGameStarted_withoutVictoryStillInitializesParticipantState() {
+    void applyGameStarted_initializesParticipantState() {
         var playerId = UUID.randomUUID();
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
+                gameId,
+                UUID.randomUUID(),
+                List.of(new GameStartedPlayer(playerId, "Ada")),
+                3,
+                30,
+                new ObjectiveMarkRules(5, 1)));
 
-        then(gameProjections).should(never()).save(any());
-        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 0, true, null, "Ada", 0));
+        then(gameProjections).should().save(any());
+        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, true, null, "Ada", 0));
         then(playerGameStates).should().save(new PlayerGameState(gameId, playerId, null, List.of()));
     }
 
@@ -442,29 +429,34 @@ class ProjectionEventApplierTest {
                 List.of(new GameStartedPlayer(player1, maxName), new GameStartedPlayer(player2, otherMaxName)),
                 3,
                 30,
-                null,
-                null));
+                new ObjectiveMarkRules(5, 1)));
 
-        then(gamePlayers).should().save(gameId, new GamePlayer(player1, 0, true, null, maxName, 0));
-        then(gamePlayers).should().save(gameId, new GamePlayer(player2, 0, true, null, otherMaxName, 1));
+        then(gamePlayers).should().save(gameId, new GamePlayer(player1, true, null, maxName, 0));
+        then(gamePlayers).should().save(gameId, new GamePlayer(player2, true, null, otherMaxName, 1));
     }
 
     @Test
     void applyGameStarted_afterActionRoundStartedAlreadyArrived_preservesNewerProjectionAndPlayerState() {
+        given(gameProjections.objectives(gameId))
+                .willReturn(Optional.of(new ObjectiveBoard().pin(new ObjectiveBoard.Rules(5, 1))));
         var playerId = UUID.randomUUID();
         var existingProjection = new GameProjection(gameId, 1, Phase.ACTION_ROUND_1);
         var hand = List.of(new HandCard(UUID.randomUUID(), "PUSH"));
-        var pendingHand = new PendingHandSelection(
-                List.of(new PendingHandCard(UUID.randomUUID(), "SWING", "II", 0)),
-                Instant.parse("2030-01-01T00:00:00Z"));
-        var existingPlayerState = new PlayerGameState(gameId, playerId, "ERASERS", hand, pendingHand);
-        var existingPlayer = new GamePlayer(playerId, 7, false, "ERASERS");
+        var pendingHand = PendingOffers.offer(
+                new PendingHandCard(UUID.randomUUID(), "SWING", "II", 1), 5, Instant.parse("2030-01-01T00:00:00Z"));
+        var existingPlayerState = new PlayerGameState(gameId, playerId, "ERASERS", hand, pendingHand, null, null, 1);
+        var existingPlayer = new GamePlayer(playerId, false, "ERASERS");
         given(gameProjections.findByGameIdForUpdate(gameId)).willReturn(Optional.of(existingProjection));
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.of(existingPlayerState));
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.of(existingPlayer));
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
+                gameId,
+                UUID.randomUUID(),
+                List.of(new GameStartedPlayer(playerId, "Ada")),
+                3,
+                30,
+                new ObjectiveMarkRules(5, 1)));
 
         then(gameProjections).should(never()).save(any());
         then(playerGameStates).should().save(existingPlayerState);
@@ -481,7 +473,12 @@ class ProjectionEventApplierTest {
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
+                gameId,
+                UUID.randomUUID(),
+                List.of(new GameStartedPlayer(playerId, "Ada")),
+                3,
+                30,
+                new ObjectiveMarkRules(5, 1)));
 
         then(playerGameStates).should().save(new PlayerGameState(gameId, playerId, "ERASERS", List.of()));
     }
@@ -495,7 +492,12 @@ class ProjectionEventApplierTest {
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
+                gameId,
+                UUID.randomUUID(),
+                List.of(new GameStartedPlayer(playerId, "Ada")),
+                3,
+                30,
+                new ObjectiveMarkRules(5, 1)));
 
         then(playerGameStates).should().save(new PlayerGameState(gameId, playerId, null, List.of(card)));
     }
@@ -504,13 +506,18 @@ class ProjectionEventApplierTest {
     void applyGameStarted_afterPlayerDisconnectedAlreadyArrived_preservesConnectionStateRatherThanResetting() {
         var playerId = UUID.randomUUID();
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(Optional.of(new GamePlayer(playerId, 0, false, null)));
+                .willReturn(Optional.of(new GamePlayer(playerId, false, null)));
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
         applier.applyGameStarted(new GameStartedPayload(
-                gameId, UUID.randomUUID(), List.of(new GameStartedPlayer(playerId, "Ada")), 3, 30, null, null));
+                gameId,
+                UUID.randomUUID(),
+                List.of(new GameStartedPlayer(playerId, "Ada")),
+                3,
+                30,
+                new ObjectiveMarkRules(5, 1)));
 
-        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 0, false, null, "Ada", 0));
+        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, false, null, "Ada", 0));
     }
 
     @Test
@@ -561,7 +568,7 @@ class ProjectionEventApplierTest {
     void applyPlayerJammed_arrivingAfterANewerEraJam_isIgnored() {
         var playerId = UUID.randomUUID();
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(), null, 2, 3)));
+                .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(), null, 2, 3, null)));
 
         applier.applyPlayerJammed(new PlayerJammedPayload(gameId, 1, playerId, 2));
 
@@ -581,37 +588,26 @@ class ProjectionEventApplierTest {
         assertThat(captor.getValue().jammedUntilRound()).isEqualTo(2);
     }
 
-    // An unrelated per-player event (e.g. a card played the same round) must not silently wipe a jam that
-    // hasn't been read yet — every reconstruction site must pass the existing jam fields through.
     @Test
-    void applyCardPlayed_preservesAnAlreadyRecordedJam() {
-        var playerId = UUID.randomUUID();
-        var playedCard = new HandCard(UUID.randomUUID(), "PUSH");
-        var existing = new PlayerGameState(gameId, playerId, "ERASERS", List.of(playedCard), null, 1, 2);
-        given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.of(existing));
+    void privateReceiptRemovesOnlyThePlayedCardAndPreservesJam() {
+        var player = UUID.randomUUID();
+        var played = new HandCard(UUID.randomUUID(), "PUSH");
+        var other = new HandCard(UUID.randomUUID(), "SWING");
+        var state = new PlayerGameState(gameId, player, "ERASERS", List.of(played, other), null, 1, 2, null);
+        var card = new RoundPlan.Card(
+                played.cardInstanceId(), UUID.randomUUID(), null, UUID.randomUUID(), null, null, null, null);
+        var plan = new RoundPlan(gameId, player, 1, 1, UUID.randomUUID(), card, null, null);
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
+        given(roundPlans.savePlanIfAbsent(plan)).willReturn(true, false);
+        given(playerGameStates.findByGameIdAndPlayerId(gameId, player)).willReturn(Optional.of(state));
 
-        applier.applyCardPlayed(new CardPlayedPayload(
-                gameId,
-                1,
-                1,
-                playerId,
-                playedCard.cardInstanceId(),
-                io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardType.PUSH,
-                io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardGrade.II,
-                null,
-                List.of(),
-                null,
-                null,
-                null,
-                null,
-                null));
+        applier.applyActorRoundPlan(plan);
+        applier.applyActorRoundPlan(plan);
 
-        var captor = ArgumentCaptor.forClass(PlayerGameState.class);
-        then(playerGameStates).should().save(captor.capture());
-        assertThat(captor.getValue().jammedEraNumber()).isEqualTo(1);
-        assertThat(captor.getValue().jammedUntilRound()).isEqualTo(2);
+        then(playerGameStates)
+                .should()
+                .save(new PlayerGameState(gameId, player, "ERASERS", List.of(other), null, 1, 2, null));
     }
 
     @Test
@@ -766,19 +762,49 @@ class ProjectionEventApplierTest {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
                 .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(eraOneCard))));
 
-        applier.applyHandDealt(new HandDealtPayload(
-                gameId,
-                2,
-                playerId,
-                expiresAt,
-                List.of(new HandDealtCardInstance(eraTwoCardId, CardType.PUSH, CardGrade.III, 1))));
+        var offer = PendingOffers.offer(new PendingHandCard(eraTwoCardId, "PUSH", "III", 1), 6, expiresAt);
+        applier.applyHandDealt(deal(playerId, 2, offer));
 
         var captor = ArgumentCaptor.forClass(PlayerGameState.class);
         then(playerGameStates).should().save(captor.capture());
         assertThat(captor.getValue().myHand()).containsExactly(eraOneCard);
-        assertThat(captor.getValue().pendingHandSelection())
-                .isEqualTo(new PendingHandSelection(
-                        List.of(new PendingHandCard(eraTwoCardId, "PUSH", "III", 1)), expiresAt));
+        assertThat(captor.getValue().pendingHandSelection()).isEqualTo(offer);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {3, 6, 7})
+    void malformedSelectionCannotReplaceAnOffer(int keep) {
+        var cards = java.util.stream.IntStream.rangeClosed(1, 5)
+                .mapToObj(slot -> new HandDealtCardInstance(UUID.randomUUID(), CardType.PUSH, CardGrade.I, slot))
+                .toList();
+        var event = new HandDealtPayload(gameId, 1, UUID.randomUUID(), Instant.EPOCH, keep, cards);
+
+        assertThatThrownBy(() -> applier.applyHandDealt(event)).isInstanceOf(IllegalArgumentException.class);
+        then(playerGameStates).should(never()).save(any());
+    }
+
+    private HandDealtPayload deal(UUID playerId, int era, PendingHandSelection offer) {
+        var cards = offer.cards().stream()
+                .map(card -> new HandDealtCardInstance(
+                        card.cardInstanceId(),
+                        CardType.valueOf(card.cardType()),
+                        CardGrade.valueOf(card.grade()),
+                        card.dealSlot()))
+                .toList();
+        return new HandDealtPayload(gameId, era, playerId, offer.expiresAt(), offer.requiredSelectionCount(), cards);
+    }
+
+    @Test
+    void delayedDealCannotReopenSelectionDuringARoundOrReplaceANewerHand() {
+        var player = UUID.randomUUID();
+        var offer = PendingOffers.offer(new PendingHandCard(UUID.randomUUID(), "PUSH", "II", 1), 4, Instant.EPOCH);
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_1)));
+
+        applier.applyHandDealt(deal(player, 1, offer));
+        applier.applyHandDealt(deal(player, 2, offer));
+
+        then(playerGameStates).shouldHaveNoInteractions();
     }
 
     @Test
@@ -787,33 +813,38 @@ class ProjectionEventApplierTest {
         var cardId = UUID.randomUUID();
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
-        applier.applyHandDealt(new HandDealtPayload(
-                gameId,
-                1,
-                playerId,
-                Instant.parse("2026-08-15T00:00:00Z"),
-                List.of(new HandDealtCardInstance(cardId, CardType.PUSH, CardGrade.II, 1))));
+        var offer = PendingOffers.offer(
+                new PendingHandCard(cardId, "PUSH", "II", 1), 4, Instant.parse("2026-08-15T00:00:00Z"));
+        applier.applyHandDealt(deal(playerId, 1, offer));
 
         then(playerGameStates)
                 .should()
-                .save(new PlayerGameState(
-                        gameId,
-                        playerId,
-                        null,
-                        List.of(),
-                        new PendingHandSelection(
-                                List.of(new PendingHandCard(cardId, "PUSH", "II", 1)),
-                                Instant.parse("2026-08-15T00:00:00Z"))));
+                .save(new PlayerGameState(gameId, playerId, null, List.of(), offer, null, null, 1));
+    }
+
+    @Test
+    void aReplayedOfferCannotReopenASelectedHandEvenAfterTimeout() {
+        var player = UUID.randomUUID();
+        var offer = PendingOffers.offer(new PendingHandCard(UUID.randomUUID(), "PUSH", "II", 9), 6, Instant.EPOCH);
+        given(gameProjections.findByGameIdForUpdate(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ERA_START)));
+        given(playerGameStates.findByGameIdAndPlayerId(gameId, player))
+                .willReturn(Optional.of(new PlayerGameState(gameId, player, null, List.of(), null, null, null, 2)));
+
+        applier.applyHandDealt(deal(player, 2, offer));
+
+        then(playerGameStates).should(never()).save(any());
     }
 
     @Test
     void applyHandSelected_replacesPendingPoolWithFinalGradedHand() {
         var playerId = UUID.randomUUID();
         var selectedCardId = UUID.randomUUID();
-        var pending = new PendingHandSelection(
-                List.of(new PendingHandCard(selectedCardId, "PUSH", "III", 1)), Instant.parse("2026-08-15T00:00:00Z"));
+        var pending = PendingOffers.offer(
+                new PendingHandCard(selectedCardId, "PUSH", "III", 1), 5, Instant.parse("2026-08-15T00:00:00Z"));
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(), pending)));
+                .willReturn(Optional.of(
+                        new PlayerGameState(gameId, playerId, "ERASERS", List.of(), pending, null, null, 1)));
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ERA_START)));
 
@@ -827,18 +858,25 @@ class ProjectionEventApplierTest {
         then(playerGameStates)
                 .should()
                 .save(new PlayerGameState(
-                        gameId, playerId, "ERASERS", List.of(new HandCard(selectedCardId, "PUSH", "III")), null));
+                        gameId,
+                        playerId,
+                        "ERASERS",
+                        List.of(new HandCard(selectedCardId, "PUSH", "III")),
+                        null,
+                        null,
+                        null,
+                        1));
     }
 
     @Test
     void applyPlayerDisconnected_setsIsConnectedFalse() {
         var playerId = UUID.randomUUID();
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(Optional.of(new GamePlayer(playerId, 5, true, null)));
+                .willReturn(Optional.of(new GamePlayer(playerId, true, null)));
 
         applier.applyPlayerDisconnected(new PlayerDisconnectedPayload(gameId, playerId));
 
-        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 5, false, null));
+        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, false, null));
     }
 
     @Test
@@ -848,7 +886,7 @@ class ProjectionEventApplierTest {
 
         applier.applyPlayerDisconnected(new PlayerDisconnectedPayload(gameId, playerId));
 
-        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 0, false, null));
+        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, false, null));
     }
 
     @Test
@@ -1142,20 +1180,16 @@ class ProjectionEventApplierTest {
     }
 
     @Test
-    void applyGameEnded_preservesEraNumberAndUpdatesScores() {
+    void applyGameEnded_preservesEraNumberWithoutCopyingTotalsIntoRoster() {
         var playerId = UUID.randomUUID();
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 3, Phase.RESOLUTION)));
-        given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(Optional.of(new GamePlayer(playerId, 10, true, "ERASERS")));
 
         applier.applyGameEnded(new GameEndedPayload(
-                gameId,
-                "WIN_CONDITION_MET",
-                List.of(new GameEndedPlayerScoreResult(playerId, Faction.ERASERS, 20, null, null))));
+                gameId, "WIN_CONDITION_MET", List.of(new GameEndedPlayerScoreResult(playerId, Faction.ERASERS, 20))));
 
         then(gameProjections).should().save(new GameProjection(gameId, 3, Phase.GAME_ENDED));
-        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 20, true, "ERASERS"));
+        then(gamePlayers).shouldHaveNoInteractions();
         then(revealedProbabilityIntel).should().deleteByGameId(gameId);
         then(revealedInfluenceIntel).should().deleteByGameId(gameId);
         then(revealedHandCardIntel).should().deleteByGameId(gameId);
@@ -2030,12 +2064,12 @@ class ProjectionEventApplierTest {
     void applyFactionRevealed_updatesFactionForEachReveal() {
         var playerId = UUID.randomUUID();
         given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(Optional.of(new GamePlayer(playerId, 5, true, null)));
+                .willReturn(Optional.of(new GamePlayer(playerId, true, null)));
 
         applier.applyFactionRevealed(new FactionRevealedPayload(
                 gameId, List.of(new FactionRevealedPlayerFactionResult(playerId, Faction.WEAVERS))));
 
-        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 5, true, "WEAVERS"));
+        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, true, "WEAVERS"));
     }
 
     @Test
@@ -2120,39 +2154,6 @@ class ProjectionEventApplierTest {
 
         assertThatThrownBy(() -> applier.applyActionRoundStarted(payload, Instant.EPOCH))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void applyCardPlayed_removesPlayedMultiTargetCardFromHandWithoutPersistingTargets() {
-        var playerId = UUID.randomUUID();
-        var playedCard = new HandCard(UUID.randomUUID(), "SCAN");
-        var otherCard = new HandCard(UUID.randomUUID(), "PUSH");
-        var targetEventIds = List.of(UUID.randomUUID(), UUID.randomUUID());
-        given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(
-                        Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(playedCard, otherCard))));
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_2)));
-
-        applier.applyCardPlayed(new CardPlayedPayload(
-                gameId,
-                1,
-                1,
-                playerId,
-                playedCard.cardInstanceId(),
-                io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardType.SCAN,
-                io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardGrade.II,
-                null,
-                targetEventIds,
-                null,
-                null,
-                null,
-                null,
-                null));
-
-        var captor = ArgumentCaptor.forClass(PlayerGameState.class);
-        then(playerGameStates).should().save(captor.capture());
-        assertThat(captor.getValue()).isEqualTo(new PlayerGameState(gameId, playerId, "ERASERS", List.of(otherCard)));
     }
 
     @Test
@@ -2252,26 +2253,6 @@ class ProjectionEventApplierTest {
                         null,
                         0,
                         null));
-    }
-
-    @Test
-    void applyScoresUpdated_setsNewTotalPerUpdate() {
-        var playerId = UUID.randomUUID();
-        given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(Optional.of(new GamePlayer(playerId, 4, true, "PROPHETS")));
-
-        applier.applyScoresUpdated(new ScoresUpdatedPayload(
-                gameId,
-                1,
-                List.of(new ScoreUpdate(
-                        playerId,
-                        io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.Faction.PROPHETS,
-                        4,
-                        "REASON",
-                        null,
-                        8))));
-
-        then(gamePlayers).should().save(gameId, new GamePlayer(playerId, 8, true, "PROPHETS"));
     }
 
     @Test
@@ -2937,16 +2918,7 @@ class ProjectionEventApplierTest {
                 .upsert(new PublicDeclaration(gameId, 1, playerId, "RALLY", targetEventId, targetOutcomeId));
         then(playerSubmissions)
                 .should()
-                .upsert(new PlayerSubmission(
-                        gameId,
-                        playerId,
-                        1,
-                        null,
-                        PlayerSubmission.SubmissionWindow.DECLARATION,
-                        null,
-                        null,
-                        null,
-                        null));
+                .upsert(new PlayerSubmission(gameId, playerId, 1, PlayerSubmission.SubmissionWindow.DECLARATION, null));
     }
 
     @Test
@@ -2996,82 +2968,11 @@ class ProjectionEventApplierTest {
     }
 
     @Test
-    void applySpecialActionPlayed_recordsOwnSpecialSubmission() {
+    void applyParadoxPass_recordsWindowWithoutDetail() {
         var playerId = UUID.randomUUID();
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
 
-        applier.applySpecialActionPlayed(new SpecialActionPlayedPayload(
-                gameId,
-                1,
-                1,
-                playerId,
-                io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Faction.ERASERS,
-                io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialAction.ANNIHILATE,
-                null,
-                null,
-                null,
-                null,
-                null));
-
-        then(playerSubmissions)
-                .should()
-                .upsert(new PlayerSubmission(
-                        gameId,
-                        playerId,
-                        1,
-                        1,
-                        PlayerSubmission.SubmissionWindow.ACTION,
-                        PlayerSubmission.SubmissionChoice.SPECIAL,
-                        null,
-                        "ANNIHILATE",
-                        null));
-    }
-
-    @Test
-    void applySpecialActionPlayed_recordsRewriteTargets() {
-        var playerId = UUID.randomUUID();
-        var targetEventId = UUID.randomUUID();
-        var targetOutcomeId = UUID.randomUUID();
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_2)));
-
-        applier.applySpecialActionPlayed(new SpecialActionPlayedPayload(
-                gameId,
-                1,
-                2,
-                playerId,
-                io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Faction.REVISIONISTS,
-                io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialAction.REWRITE,
-                null,
-                null,
-                targetEventId,
-                targetOutcomeId,
-                null));
-
-        then(playerSubmissions)
-                .should()
-                .upsert(new PlayerSubmission(
-                        gameId,
-                        playerId,
-                        1,
-                        2,
-                        PlayerSubmission.SubmissionWindow.ACTION,
-                        PlayerSubmission.SubmissionChoice.SPECIAL,
-                        null,
-                        "REWRITE",
-                        new PlayerSubmission.Targets(targetEventId, null, targetOutcomeId, null, null, null, null)));
-    }
-
-    @Test
-    void applyBothPassKinds_recordsDistinctWindowsWithoutDetail() {
-        var playerId = UUID.randomUUID();
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
-
-        applier.applyActionRoundPassed(
-                new io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundPassedPayload(
-                        gameId, 1, 1, playerId));
         applier.applyParadoxResolutionPassed(
                 new io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                         .ParadoxResolutionPassedPayload(gameId, 1, playerId));
@@ -3082,24 +2983,8 @@ class ProjectionEventApplierTest {
                         gameId,
                         playerId,
                         1,
-                        1,
-                        PlayerSubmission.SubmissionWindow.ACTION,
-                        PlayerSubmission.SubmissionChoice.PASS,
-                        null,
-                        null,
-                        null));
-        then(playerSubmissions)
-                .should()
-                .upsert(new PlayerSubmission(
-                        gameId,
-                        playerId,
-                        1,
-                        null,
                         PlayerSubmission.SubmissionWindow.PARADOX_RESOLUTION,
-                        PlayerSubmission.SubmissionChoice.PASS,
-                        null,
-                        null,
-                        null));
+                        PlayerSubmission.SubmissionChoice.PASS));
     }
 
     @Test
@@ -3158,12 +3043,10 @@ class ProjectionEventApplierTest {
                         gameId,
                         playerId,
                         1,
-                        null,
                         PlayerSubmission.SubmissionWindow.PARADOX_RESOLUTION,
                         PlayerSubmission.SubmissionChoice.CARD,
                         new PlayerSubmission.SubmittedCard(cardInstanceId, "STABILIZE", "I", null),
-                        null,
-                        new PlayerSubmission.Targets(targetEventId, null, targetOutcomeId, null, null, null, null)));
+                        new PlayerSubmission.Targets(targetEventId, targetOutcomeId)));
     }
 
     @Test
@@ -3209,15 +3092,7 @@ class ProjectionEventApplierTest {
         then(playerSubmissions)
                 .should()
                 .upsert(new PlayerSubmission(
-                        gameId,
-                        playerId,
-                        1,
-                        null,
-                        PlayerSubmission.SubmissionWindow.HAND_SELECTION,
-                        null,
-                        null,
-                        null,
-                        null));
+                        gameId, playerId, 1, PlayerSubmission.SubmissionWindow.HAND_SELECTION, null, null, null));
     }
 
     @Test
@@ -3329,9 +3204,7 @@ class ProjectionEventApplierTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.RESOLUTION)));
 
         applier.applyGameEnded(new GameEndedPayload(
-                gameId,
-                "WIN_CONDITION_MET",
-                List.of(new GameEndedPlayerScoreResult(playerId, Faction.WEAVERS, 20, null, null))));
+                gameId, "WIN_CONDITION_MET", List.of(new GameEndedPlayerScoreResult(playerId, Faction.WEAVERS, 20))));
 
         then(terminalResults)
                 .should()
@@ -3355,8 +3228,8 @@ class ProjectionEventApplierTest {
                 gameId,
                 "ALL_PLAYERS_ABANDONED",
                 List.of(
-                        new GameEndedPlayerScoreResult(firstPlayer, Faction.PROPHETS, 12, null, null),
-                        new GameEndedPlayerScoreResult(secondPlayer, Faction.WEAVERS, 7, null, null))));
+                        new GameEndedPlayerScoreResult(firstPlayer, Faction.PROPHETS, 12),
+                        new GameEndedPlayerScoreResult(secondPlayer, Faction.WEAVERS, 7))));
 
         then(terminalResults)
                 .should()
@@ -3375,58 +3248,12 @@ class ProjectionEventApplierTest {
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
 
-        applier.applyWinConditionMet(
-                new WinConditionMetPayload(gameId, winnerId, Faction.PROPHETS, 20, "SCORE_THRESHOLD", null));
+        applier.applyWinConditionMet(new WinConditionMetPayload(gameId, winnerId, Faction.PROPHETS, 3, null));
 
         then(terminalResults)
                 .should()
-                .addWinners(
-                        eq(gameId),
-                        eq(List.of(new TerminalResult.TerminalWinner(
-                                winnerId, "PROPHETS", "SCORE_THRESHOLD", List.of("SCORE_THRESHOLD")))));
+                .addWinners(eq(gameId), eq(List.of(new TerminalResult.TerminalWinner(winnerId, "PROPHETS"))));
         then(gameProjections).should().save(any(GameProjection.class));
-    }
-
-    @Test
-    void applyWinConditionMet_doubleCondition_preservesPublishedOrder() {
-        var winnerId = UUID.randomUUID();
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
-
-        applier.applyWinConditionMet(new WinConditionMetPayload(
-                gameId,
-                winnerId,
-                Faction.PROPHETS,
-                24,
-                "SCORE_THRESHOLD",
-                List.of(WinCondition.SCORE_THRESHOLD, WinCondition.FACTION_OBJECTIVE)));
-
-        then(terminalResults)
-                .should()
-                .addWinners(
-                        eq(gameId),
-                        eq(List.of(new TerminalResult.TerminalWinner(
-                                winnerId,
-                                "PROPHETS",
-                                "SCORE_THRESHOLD",
-                                List.of("SCORE_THRESHOLD", "FACTION_OBJECTIVE")))));
-    }
-
-    @Test
-    void applyWinConditionMet_objectiveOnlyWithoutList_fallsBackToWinType() {
-        var winnerId = UUID.randomUUID();
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
-
-        applier.applyWinConditionMet(
-                new WinConditionMetPayload(gameId, winnerId, Faction.ACTIVISTS, 18, "FACTION_OBJECTIVE", null));
-
-        then(terminalResults)
-                .should()
-                .addWinners(
-                        eq(gameId),
-                        eq(List.of(new TerminalResult.TerminalWinner(
-                                winnerId, "ACTIVISTS", "FACTION_OBJECTIVE", List.of("FACTION_OBJECTIVE")))));
     }
 
     @Test
@@ -3435,42 +3262,33 @@ class ProjectionEventApplierTest {
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
 
-        applier.applyWinConditionMet(
-                new WinConditionMetPayload(gameId, winnerId, Faction.WEAVERS, 9, "LAST_PLAYER_STANDING", null));
+        applier.applyWinConditionMet(new WinConditionMetPayload(
+                gameId,
+                winnerId,
+                Faction.WEAVERS,
+                2,
+                io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.WinType.LAST_PLAYER_STANDING));
 
         then(terminalResults)
                 .should()
                 .addWinners(
                         eq(gameId),
-                        eq(List.of(
-                                new TerminalResult.TerminalWinner(winnerId, "WEAVERS", "LAST_PLAYER_STANDING", null))));
+                        eq(List.of(new TerminalResult.TerminalWinner(winnerId, "WEAVERS", "LAST_PLAYER_STANDING"))));
     }
 
     @Test
-    void applyWinConditionMet_redelivery_keepsSingleOrderedList() {
+    void applyWinConditionMet_redelivery_repeatsTheSameWinner() {
         var winnerId = UUID.randomUUID();
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ACTION_ROUND_1)));
-        var payload = new WinConditionMetPayload(
-                gameId,
-                winnerId,
-                Faction.PROPHETS,
-                24,
-                "SCORE_THRESHOLD",
-                List.of(WinCondition.SCORE_THRESHOLD, WinCondition.FACTION_OBJECTIVE));
+        var payload = new WinConditionMetPayload(gameId, winnerId, Faction.PROPHETS, 3, null);
 
         applier.applyWinConditionMet(payload);
         applier.applyWinConditionMet(payload);
 
         then(terminalResults)
                 .should(times(2))
-                .addWinners(
-                        eq(gameId),
-                        eq(List.of(new TerminalResult.TerminalWinner(
-                                winnerId,
-                                "PROPHETS",
-                                "SCORE_THRESHOLD",
-                                List.of("SCORE_THRESHOLD", "FACTION_OBJECTIVE")))));
+                .addWinners(eq(gameId), eq(List.of(new TerminalResult.TerminalWinner(winnerId, "PROPHETS"))));
     }
 
     @Test
@@ -3481,33 +3299,6 @@ class ProjectionEventApplierTest {
         applier.applyAdjustedBandsPublished(new AdjustedBandsPublishedPayload(gameId, 1, List.of()));
 
         then(publicBands).should().replaceAll(gameId, 1, List.of());
-    }
-
-    @Test
-    void applyCardPlayed_forStaleEra_preservesCurrentHandAndSkipsSubmission() {
-        var playerId = UUID.randomUUID();
-        var playedCard = new HandCard(UUID.randomUUID(), "PUSH");
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_1)));
-
-        applier.applyCardPlayed(new CardPlayedPayload(
-                gameId,
-                1,
-                1,
-                playerId,
-                playedCard.cardInstanceId(),
-                io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardType.PUSH,
-                io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardGrade.I,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null));
-
-        then(playerSubmissions).should(never()).upsert(any());
-        then(playerGameStates).shouldHaveNoInteractions();
     }
 
     @Test
@@ -3665,210 +3456,6 @@ class ProjectionEventApplierTest {
                 gameId, 2, UUID.randomUUID(), List.of(ActivistDeclarationMode.RALLY)));
 
         then(declarationOffers).should(never()).saveIfAbsent(any());
-    }
-
-    private static io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStanding standing(
-            UUID playerId, int eraScore, int awardNumerator, int awardDenominator, int numerator, int denominator) {
-        return new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStanding(
-                playerId,
-                eraScore,
-                true,
-                new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.MatchPoints(
-                        awardNumerator, awardDenominator),
-                new io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.MatchPoints(
-                        numerator, denominator));
-    }
-
-    @Test
-    void applyGameStarted_storesTheVictoryRulesUnchanged() {
-        applier.applyGameStarted(new GameStartedPayload(
-                gameId,
-                UUID.randomUUID(),
-                List.of(),
-                3,
-                30,
-                new io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.VictoryRules(
-                        io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat
-                                .ERA_PLACEMENT,
-                        List.of(2, 1),
-                        false,
-                        null),
-                null));
-
-        then(victoryRules)
-                .should()
-                .saveIfAbsent(new VictoryRules(
-                        gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(2, 1), false, null));
-    }
-
-    @Test
-    void applyGameStarted_withoutVictoryRules_storesNone() {
-        applier.applyGameStarted(new GameStartedPayload(gameId, UUID.randomUUID(), List.of(), 3, 30, null, null));
-
-        then(victoryRules).shouldHaveNoInteractions();
-    }
-
-    @Test
-    void applyGameStarted_withAnUnknownStandingsFormat_storesNone() {
-        applier.applyGameStarted(new GameStartedPayload(
-                gameId,
-                UUID.randomUUID(),
-                List.of(),
-                3,
-                30,
-                new io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.VictoryRules(
-                        io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.StandingsFormat.UNKNOWN,
-                        null,
-                        false,
-                        null),
-                null));
-
-        then(victoryRules).shouldHaveNoInteractions();
-    }
-
-    @Test
-    void applyEraStandingsUpdated_setsEachSeatsCumulativeMatchPoints() {
-        var first = UUID.randomUUID();
-        var second = UUID.randomUUID();
-        var third = UUID.randomUUID();
-        for (var playerId : List.of(first, second, third)) {
-            given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId))
-                    .willReturn(Optional.of(new GamePlayer(playerId, 0, true, null)));
-        }
-
-        applier.applyEraStandingsUpdated(new EraStandingsUpdatedPayload(
-                gameId,
-                1,
-                List.of(
-                        standing(first, 9, 2, 1, 2, 1),
-                        standing(second, 5, 1, 2, 1, 2),
-                        standing(third, 5, 1, 2, 1, 2))));
-
-        then(gamePlayers)
-                .should()
-                .save(gameId, new GamePlayer(first, 0, true, null).withMatchPoints(1, new MatchPoints(2, 1)));
-        then(gamePlayers)
-                .should()
-                .save(gameId, new GamePlayer(second, 0, true, null).withMatchPoints(1, new MatchPoints(1, 2)));
-        then(gamePlayers)
-                .should()
-                .save(gameId, new GamePlayer(third, 0, true, null).withMatchPoints(1, new MatchPoints(1, 2)));
-    }
-
-    @Test
-    void applyEraStandingsUpdated_forAnOlderEra_keepsTheLaterMatchPoints() {
-        var playerId = UUID.randomUUID();
-        var stored = new GamePlayer(playerId, 0, true, null).withMatchPoints(2, new MatchPoints(5, 2));
-        given(gamePlayers.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.of(stored));
-
-        applier.applyEraStandingsUpdated(
-                new EraStandingsUpdatedPayload(gameId, 1, List.of(standing(playerId, 4, 1, 1, 1, 1))));
-
-        then(gamePlayers).should(never()).save(any(), any());
-        then(gameProjections).should(never()).save(any());
-    }
-
-    @Test
-    void malformedStandingsRejectTheWholeFactBeforeWritingAnySeat() {
-        var first = UUID.randomUUID();
-        var second = UUID.randomUUID();
-        var payload = new EraStandingsUpdatedPayload(
-                gameId, 1, List.of(standing(first, 9, 2, 1, 2, 1), standing(second, 5, 1, 2, 1, 0)));
-
-        assertThatThrownBy(() -> applier.applyEraStandingsUpdated(payload))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("denominator");
-        then(gamePlayers).shouldHaveNoInteractions();
-        then(gameProjections).should(never()).save(any());
-    }
-
-    @Test
-    void endedGameIgnoresLateScoreAndStandingsUpdates() {
-        var playerId = UUID.randomUUID();
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.GAME_ENDED)));
-
-        applier.applyScoresUpdated(
-                new ScoresUpdatedPayload(gameId, 1, List.of(new ScoreUpdate(playerId, null, 2, "REASON", null, 6))));
-        applier.applyEraStandingsUpdated(
-                new EraStandingsUpdatedPayload(gameId, 1, List.of(standing(playerId, 4, 1, 1, 1, 1))));
-
-        then(gamePlayers).shouldHaveNoInteractions();
-        then(gameProjections).should(never()).save(any());
-    }
-
-    @Test
-    void applyGameEnded_copiesFinalMatchPointsWhenPresent() {
-        var placed = UUID.randomUUID();
-        var total = UUID.randomUUID();
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 3, Phase.RESOLUTION)));
-
-        applier.applyGameEnded(new GameEndedPayload(
-                gameId,
-                "ERA_LIMIT_REACHED",
-                List.of(
-                        new GameEndedPlayerScoreResult(
-                                placed,
-                                Faction.WEAVERS,
-                                14,
-                                null,
-                                new io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.MatchPoints(
-                                        5, 2)),
-                        new GameEndedPlayerScoreResult(total, Faction.ERASERS, 9, null, null))));
-
-        then(terminalResults)
-                .should()
-                .saveEndReasonAndScores(
-                        gameId,
-                        "ERA_LIMIT_REACHED",
-                        List.of(
-                                new TerminalResult.TerminalScore(placed, "WEAVERS", 14, new MatchPoints(5, 2)),
-                                new TerminalResult.TerminalScore(total, "ERASERS", 9, null)));
-        then(blockedAnnihilations).should().deleteByGameId(gameId);
-    }
-
-    @Test
-    void applyAnnihilationResolved_whenBlocked_recordsTheCallerOnlyFact() {
-        var eraser = UUID.randomUUID();
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_2)));
-
-        applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
-                gameId, 2, 2, eraser, UUID.randomUUID(), UUID.randomUUID(), false, null, true, true));
-
-        then(blockedAnnihilations).should().saveIfAbsent(new BlockedAnnihilation(gameId, eraser, 2, 2));
-    }
-
-    @Test
-    void applyAnnihilationResolved_notBlocked_recordsNothing() {
-        applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
-                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, null, true, null));
-        applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
-                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), true, null, true, false));
-
-        then(blockedAnnihilations).shouldHaveNoInteractions();
-    }
-
-    @Test
-    void applyAnnihilationResolved_forAPastEra_recordsNothing() {
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 3, Phase.ERA_START)));
-
-        applier.applyAnnihilationResolved(new AnnihilationResolvedPayload(
-                gameId, 2, 2, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), false, null, true, true));
-
-        then(blockedAnnihilations).shouldHaveNoInteractions();
-    }
-
-    @Test
-    void applyEraEnded_clearsTheErasBlockedAnnihilations() {
-        given(gameProjections.findByGameIdForUpdate(gameId))
-                .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.RESOLUTION)));
-
-        applier.applyEraEnded(new EraEndedPayload(gameId, 2, 0, 3));
-
-        then(blockedAnnihilations).should().deleteByGameIdAndEraNumber(gameId, 2);
     }
 
     @Test

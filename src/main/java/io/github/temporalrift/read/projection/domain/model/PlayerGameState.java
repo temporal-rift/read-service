@@ -11,23 +11,25 @@ public record PlayerGameState(
         List<HandCard> myHand,
         PendingHandSelection pendingHandSelection,
         Integer jammedEraNumber,
-        Integer jammedUntilRound) {
+        Integer jammedUntilRound,
+        Integer handEra) {
 
     public PlayerGameState {
         myHand = List.copyOf(myHand);
     }
 
     public PlayerGameState(UUID gameId, UUID playerId, String myFaction, List<HandCard> myHand) {
-        this(gameId, playerId, myFaction, myHand, null, null, null);
+        this(gameId, playerId, myFaction, myHand, null, null, null, null);
     }
 
-    public PlayerGameState(
-            UUID gameId,
-            UUID playerId,
-            String myFaction,
-            List<HandCard> myHand,
-            PendingHandSelection pendingHandSelection) {
-        this(gameId, playerId, myFaction, myHand, pendingHandSelection, null, null);
+    public boolean hasHandFor(int era) {
+        return handEra != null && handEra >= era;
+    }
+
+    public PendingHandSelection openSelection(GameProjection game) {
+        return game.phase() == Phase.ERA_START && handEra != null && handEra == game.eraNumber()
+                ? pendingHandSelection
+                : null;
     }
 
     public PlayerGameState withoutCard(UUID cardInstanceId) {
@@ -40,7 +42,8 @@ public record PlayerGameState(
                         .toList(),
                 pendingHandSelection,
                 jammedEraNumber,
-                jammedUntilRound);
+                jammedUntilRound,
+                handEra);
     }
 
     /**

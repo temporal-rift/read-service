@@ -11,7 +11,8 @@ class RoundReadinessTest {
     void gameModeRemainsPinned() {
         var game =
                 new GameProjection(UUID.randomUUID(), 1, Phase.ACTION_ROUND_1).pinActionMode(RoundActionMode.TWO_SLOT);
-        assertThat(game.pinActionMode(RoundActionMode.SINGLE_SLOT)).isEqualTo(game);
+        assertThat(game.actionMode()).isEqualTo(RoundActionMode.TWO_SLOT);
+        assertThat(game.pinActionMode(RoundActionMode.TWO_SLOT)).isSameAs(game);
     }
 
     @Test

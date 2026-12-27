@@ -10,8 +10,7 @@ public interface PlayerSubmissionRepository {
 
     List<PlayerSubmission> findByGameIdAndPlayerIdAndEraNumber(UUID gameId, UUID playerId, int eraNumber);
 
-    List<UUID> findSubmittedPlayerIds(
-            UUID gameId, int eraNumber, PlayerSubmission.SubmissionWindow window, Integer roundNumber);
+    List<UUID> findSubmittedPlayerIds(UUID gameId, int eraNumber, PlayerSubmission.SubmissionWindow window);
 
     void upsert(PlayerSubmission submission);
 

@@ -15,10 +15,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundClosedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundPassedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActionRoundStartedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ActivistDeclarationRecordedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CardPlayedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationOptionsOfferedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.DeclarationWindowOpenedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ExposeBehaviorChangedPayload;
@@ -33,10 +31,7 @@ import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.Rou
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundParticipantReadyPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.RoundSummaryPublishedPayload;
 import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionAvailabilityReportedPayload;
-import io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SpecialActionPlayedPayload;
-import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStandingsUpdatedPayload;
 import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ObjectiveMarksBankedPayload;
-import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ScoresUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraEndedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraStartedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EventsDrawnPayload;
@@ -53,10 +48,8 @@ import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.Pl
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.ResolutionStartedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.TimelineCollapsedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.TimelineStabilizedPayload;
-import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.WinCondition;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.WinConditionMetPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AdjustedBandsPublishedPayload;
-import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.AnnihilationResolvedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainBrokenPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedChainLink;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ChainCompletedPayload;
@@ -80,7 +73,6 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.P
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PublicChainStatus;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.WeaverConnectionStatePublishedPayload;
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
-import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
 import io.github.temporalrift.read.projection.domain.model.CarryOverState;
 import io.github.temporalrift.read.projection.domain.model.ChainStatus;
 import io.github.temporalrift.read.projection.domain.model.DeclarationOffer;
@@ -97,7 +89,6 @@ import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
-import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
 import io.github.temporalrift.read.projection.domain.model.ParadoxClosures;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
@@ -121,7 +112,6 @@ import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
-import io.github.temporalrift.read.projection.domain.model.VictoryRules;
 
 /**
  * Applies each consumed event to the read models. Package-scoped to
@@ -147,15 +137,12 @@ class ProjectionEventApplier {
     void applyGameStarted(GameStartedPayload payload) {
         var game = lockGame(payload.gameId());
         var rules = payload.objectiveMarkRules();
-        if (rules != null) {
-            var board = stores.gameProjections().objectives(payload.gameId()).orElseGet(ObjectiveBoard::new);
-            var pinned = board.pin(new ObjectiveBoard.Rules(rules.maxEras(), rules.maxMarksPerEra()));
-            if (!pinned.equals(board)) {
-                stores.gameProjections().saveObjectives(payload.gameId(), pinned);
-                stores.gameProjections().save(game);
-            }
+        var board = stores.gameProjections().objectives(payload.gameId()).orElseGet(ObjectiveBoard::new);
+        var pinned = board.pin(new ObjectiveBoard.Rules(rules.maxEras(), rules.maxMarksPerEra()));
+        if (!pinned.equals(board)) {
+            stores.gameProjections().saveObjectives(payload.gameId(), pinned);
+            stores.gameProjections().save(game);
         }
-        victoryRules(payload).ifPresent(stores.victoryRules()::saveIfAbsent);
         // The roster lists the players in seat order.
         for (var seat = 0; seat < payload.players().size(); seat++) {
             var player = payload.players().get(seat);
@@ -167,31 +154,6 @@ class ProjectionEventApplier {
                                     .withSeatIndex(seat));
             stores.playerGameStates().save(findOrCreatePlayerGameState(payload.gameId(), player.playerId()));
         }
-    }
-
-    // A start fact without victory, or with a format this consumer does not know, leaves the rules absent: the field
-    // is then omitted rather than guessed.
-    private static Optional<VictoryRules> victoryRules(GameStartedPayload payload) {
-        var victory = payload.victory();
-        if (victory == null) {
-            return Optional.empty();
-        }
-        var format = switch (victory.standingsFormat()) {
-            case TOTAL -> VictoryRules.StandingsFormat.TOTAL;
-            case ERA_PLACEMENT -> VictoryRules.StandingsFormat.ERA_PLACEMENT;
-            case null, default -> null;
-        };
-        if (format == null) {
-            log.warn(
-                    "GameStarted for game {} carries an unknown standings format — omitting victory", payload.gameId());
-            return Optional.empty();
-        }
-        return Optional.of(new VictoryRules(
-                payload.gameId(),
-                format,
-                victory.placementAwards(),
-                victory.normalVictory(),
-                victory.winScoreThreshold()));
     }
 
     // Per-player events are not guaranteed to arrive after GameStarted creates the row they target —
@@ -209,7 +171,8 @@ class ProjectionEventApplier {
                         existing.myHand(),
                         existing.pendingHandSelection(),
                         existing.jammedEraNumber(),
-                        existing.jammedUntilRound()));
+                        existing.jammedUntilRound(),
+                        existing.handEra()));
     }
 
     // The suppressed player's private reveal stores the raw jam fact; whether it is still active is computed at
@@ -231,7 +194,8 @@ class ProjectionEventApplier {
                         existing.myHand(),
                         existing.pendingHandSelection(),
                         payload.eraNumber(),
-                        payload.jammedUntilRound()));
+                        payload.jammedUntilRound(),
+                        existing.handEra()));
     }
 
     void applyEraStarted(EraStartedPayload payload) {
@@ -331,8 +295,6 @@ class ProjectionEventApplier {
 
     // HandDealt holds the unresolved pool. The last final hand remains playable until HandSelected arrives.
     void applyHandDealt(HandDealtPayload payload) {
-        lockGame(payload.gameId());
-        var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
         var pendingCards = payload.cards().stream()
                 .map(card -> new PendingHandCard(
                         card.cardInstanceId(),
@@ -340,15 +302,27 @@ class ProjectionEventApplier {
                         card.grade().name(),
                         card.dealSlot()))
                 .toList();
+        var offer =
+                new PendingHandSelection(pendingCards, payload.requiredSelectionCount(), payload.selectionExpiresAt());
+        var game = lockGame(payload.gameId());
+        if (isSupersededOrGameEnded(payload.eraNumber(), game)
+                || (game.eraNumber() == payload.eraNumber() && game.phase() != Phase.ERA_START)) {
+            return;
+        }
+        var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
+        if (existing.hasHandFor(payload.eraNumber())) {
+            return;
+        }
         stores.playerGameStates()
                 .save(new PlayerGameState(
                         existing.gameId(),
                         existing.playerId(),
                         existing.myFaction(),
                         existing.myHand(),
-                        new PendingHandSelection(pendingCards, payload.selectionExpiresAt()),
+                        offer,
                         existing.jammedEraNumber(),
-                        existing.jammedUntilRound()));
+                        existing.jammedUntilRound(),
+                        payload.eraNumber()));
     }
 
     void applyHandSelected(HandSelectedPayload payload) {
@@ -359,6 +333,10 @@ class ProjectionEventApplier {
             return;
         }
         var existing = findOrCreatePlayerGameState(payload.gameId(), payload.playerId());
+        if (existing.hasHandFor(payload.eraNumber())
+                && (existing.handEra() > payload.eraNumber() || existing.pendingHandSelection() == null)) {
+            return;
+        }
         var spent =
                 stores.roundPlans().findActorPlans(payload.gameId(), payload.playerId(), payload.eraNumber()).stream()
                         .map(RoundPlan::card)
@@ -380,7 +358,8 @@ class ProjectionEventApplier {
                         hand,
                         null,
                         existing.jammedEraNumber(),
-                        existing.jammedUntilRound()));
+                        existing.jammedUntilRound(),
+                        payload.eraNumber()));
         // Only the player's own decision is recoverable as a submission: an automatic
         // TIMEOUT_RANDOM selection still replaces the hand, but must not appear as an accepted
         // decision. Staleness was already rejected above.
@@ -390,9 +369,7 @@ class ProjectionEventApplier {
                             payload.gameId(),
                             payload.playerId(),
                             payload.eraNumber(),
-                            null,
                             PlayerSubmission.SubmissionWindow.HAND_SELECTION,
-                            null,
                             null,
                             null,
                             null));
@@ -422,7 +399,7 @@ class ProjectionEventApplier {
     private GamePlayer findOrCreateGamePlayer(UUID gameId, UUID playerId) {
         return stores.gamePlayers()
                 .findByGameIdAndPlayerId(gameId, playerId)
-                .orElseGet(() -> new GamePlayer(playerId, 0, true, null));
+                .orElseGet(() -> new GamePlayer(playerId, true, null));
     }
 
     void applyEraEnded(EraEndedPayload payload) {
@@ -464,7 +441,6 @@ class ProjectionEventApplier {
         stores.playerSubmissions().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.roundPlans().deleteActorPlansThroughEra(gameId, eraNumber);
         trimRoundFacts(gameId, eraNumber);
-        stores.blockedAnnihilations().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationWindows().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.declarationOffers().deleteByGameIdAndEraNumber(gameId, eraNumber);
         stores.resolutionCardOffers().deleteByGameIdAndEraNumber(gameId, eraNumber);
@@ -488,22 +464,13 @@ class ProjectionEventApplier {
                             Objects.requireNonNull(score.playerId(), "final score playerId is required"),
                             Objects.requireNonNull(score.faction(), "final score faction is required")
                                     .name(),
-                            score.score(),
-                            score.matchPoints() == null
-                                    ? null
-                                    : new MatchPoints(
-                                            score.matchPoints().numerator(),
-                                            score.matchPoints().denominator()));
+                            score.objectiveMarks());
                 })
                 .toList();
-        if (payload.finalScores().stream().anyMatch(score -> score.objectiveMarks() != null)) {
-            updateBoard(
-                    payload.gameId(),
-                    board -> payload.finalScores().stream()
-                            .filter(score -> score.objectiveMarks() != null)
-                            .forEach(score ->
-                                    board.finalTotals().putIfAbsent(score.playerId(), score.objectiveMarks())));
-        }
+        updateBoard(
+                payload.gameId(),
+                board -> finalScores.forEach(
+                        score -> board.finalTotals().putIfAbsent(score.playerId(), score.objectiveMarks())));
         var eraNumber = existing.eraNumber();
         var cascadedEventIds = existing.cascadedEventIds();
         stores.gameProjections()
@@ -532,7 +499,6 @@ class ProjectionEventApplier {
         stores.playerSubmissions().deleteByGameId(payload.gameId());
         stores.roundPlans().deleteActorPlans(payload.gameId());
         stores.roundPlans().deleteReadiness(payload.gameId());
-        stores.blockedAnnihilations().deleteByGameId(payload.gameId());
         stores.declarationWindows().deleteByGameId(payload.gameId());
         stores.declarationOffers().deleteByGameId(payload.gameId());
         stores.resolutionCardOffers().deleteByGameId(payload.gameId());
@@ -540,12 +506,6 @@ class ProjectionEventApplier {
         stores.gameActiveEvents().deleteByGameId(payload.gameId());
         stores.gameChains().deleteByGameId(payload.gameId());
         stores.terminalResults().saveEndReasonAndScores(payload.gameId(), payload.endReason(), finalScores);
-        for (var finalScore : finalScores) {
-            stores.gamePlayers()
-                    .findByGameIdAndPlayerId(payload.gameId(), finalScore.playerId())
-                    .ifPresent(existingPlayer ->
-                            stores.gamePlayers().save(payload.gameId(), existingPlayer.withScore(finalScore.score())));
-        }
     }
 
     void applyFactionRevealed(FactionRevealedPayload payload) {
@@ -647,9 +607,7 @@ class ProjectionEventApplier {
             return;
         }
         var state = roundReadiness(payload.gameId());
-        if (game.actionMode() != RoundActionMode.SINGLE_SLOT) {
-            saveRoundReadiness(state, state.close(payload.eraNumber(), payload.roundNumber()));
-        }
+        saveRoundReadiness(state, state.close(payload.eraNumber(), payload.roundNumber()));
     }
 
     void applyActorRoundPlan(RoundPlan plan) {
@@ -769,110 +727,16 @@ class ProjectionEventApplier {
         touchRevision(payload.gameId());
     }
 
-    void applyCardPlayed(CardPlayedPayload payload) {
-        // The submission is the player's own accepted decision: it is recorded even when the
-        // player-state row does not exist yet (out-of-order delivery), while hand removal still
-        // needs the row. The era guard keeps a delayed card from resurrecting a submission that
-        // EraEnded or GameEnded already cleared; the query only exposes the current era either way.
-        if (isStaleEra(payload.gameId(), payload.eraNumber(), "CardPlayed")) {
-            return;
-        }
-        var targets = new PlayerSubmission.Targets(
-                payload.targetEventId(),
-                payload.targetEventIds(),
-                payload.targetOutcomeId(),
-                null,
-                payload.sourceOutcomeId(),
-                payload.targetPlayerId(),
-                payload.targetPlayerIds());
-        stores.playerSubmissions()
-                .upsert(new PlayerSubmission(
-                        payload.gameId(),
-                        payload.playerId(),
-                        payload.eraNumber(),
-                        payload.roundNumber(),
-                        PlayerSubmission.SubmissionWindow.ACTION,
-                        PlayerSubmission.SubmissionChoice.CARD,
-                        new PlayerSubmission.SubmittedCard(
-                                payload.cardInstanceId(),
-                                payload.cardType().name(),
-                                payload.grade().name(),
-                                payload.disguiseCategory() == null
-                                        ? null
-                                        : payload.disguiseCategory().name()),
-                        null,
-                        targets.isEmpty() ? null : targets));
-        touchRevision(payload.gameId());
-        stores.playerGameStates()
-                .findByGameIdAndPlayerId(payload.gameId(), payload.playerId())
-                .ifPresentOrElse(
-                        existing -> stores.playerGameStates().save(existing.withoutCard(payload.cardInstanceId())),
-                        () -> log.warn(
-                                "CardPlayed for unknown player {} in game {} — skipping hand removal",
-                                payload.playerId(),
-                                payload.gameId()));
-    }
-
-    void applySpecialActionPlayed(SpecialActionPlayedPayload payload) {
-        if (isStaleEra(payload.gameId(), payload.eraNumber(), "SpecialActionPlayed")) {
-            return;
-        }
-        stores.playerSubmissions()
-                .upsert(new PlayerSubmission(
-                        payload.gameId(),
-                        payload.playerId(),
-                        payload.eraNumber(),
-                        payload.roundNumber(),
-                        PlayerSubmission.SubmissionWindow.ACTION,
-                        PlayerSubmission.SubmissionChoice.SPECIAL,
-                        null,
-                        payload.specialAction().name(),
-                        specialTargets(payload)));
-        touchRevision(payload.gameId());
-    }
-
-    private static PlayerSubmission.Targets specialTargets(SpecialActionPlayedPayload payload) {
-        var targets = new PlayerSubmission.Targets(
-                payload.targetEventId(),
-                null,
-                payload.targetOutcomeId(),
-                payload.sourceEventId(),
-                payload.sourceOutcomeId(),
-                payload.targetPlayerId(),
-                null);
-        return targets.isEmpty() ? null : targets;
-    }
-
-    void applyActionRoundPassed(ActionRoundPassedPayload payload) {
-        if (isStaleEra(payload.gameId(), payload.eraNumber(), "ActionRoundPassed")) {
-            return;
-        }
-        stores.playerSubmissions()
-                .upsert(new PlayerSubmission(
-                        payload.gameId(),
-                        payload.playerId(),
-                        payload.eraNumber(),
-                        payload.roundNumber(),
-                        PlayerSubmission.SubmissionWindow.ACTION,
-                        PlayerSubmission.SubmissionChoice.PASS,
-                        null,
-                        null,
-                        null));
-        touchRevision(payload.gameId());
-    }
-
     void applyParadoxResolutionCardPlayed(ParadoxResolutionCardPlayedPayload payload) {
         if (isStaleEra(payload.gameId(), payload.eraNumber(), "ParadoxResolutionCardPlayed")) {
             return;
         }
-        var targets = new PlayerSubmission.Targets(
-                payload.targetEventId(), null, payload.targetOutcomeId(), null, null, null, null);
+        var targets = new PlayerSubmission.Targets(payload.targetEventId(), payload.targetOutcomeId());
         stores.playerSubmissions()
                 .upsert(new PlayerSubmission(
                         payload.gameId(),
                         payload.playerId(),
                         payload.eraNumber(),
-                        null,
                         PlayerSubmission.SubmissionWindow.PARADOX_RESOLUTION,
                         PlayerSubmission.SubmissionChoice.CARD,
                         new PlayerSubmission.SubmittedCard(
@@ -880,7 +744,6 @@ class ProjectionEventApplier {
                                 payload.cardType().name(),
                                 payload.grade().name(),
                                 null),
-                        null,
                         targets.isEmpty() ? null : targets));
         touchRevision(payload.gameId());
     }
@@ -894,10 +757,8 @@ class ProjectionEventApplier {
                         payload.gameId(),
                         payload.playerId(),
                         payload.eraNumber(),
-                        null,
                         PlayerSubmission.SubmissionWindow.PARADOX_RESOLUTION,
                         PlayerSubmission.SubmissionChoice.PASS,
-                        null,
                         null,
                         null));
         touchRevision(payload.gameId());
@@ -932,9 +793,7 @@ class ProjectionEventApplier {
             return;
         }
         var readiness = roundReadiness(payload.gameId());
-        var closed = existing.actionMode() == RoundActionMode.SINGLE_SLOT
-                ? readiness
-                : readiness.close(payload.eraNumber(), payload.roundNumber());
+        var closed = readiness.close(payload.eraNumber(), payload.roundNumber());
         if (isStaleRoundSummary(payload, existing.lastRoundSummary())) {
             saveRoundReadiness(readiness, closed);
             return;
@@ -971,60 +830,6 @@ class ProjectionEventApplier {
                         existing.affectedEventIds(),
                         existing.cascadedEventIds(),
                         existing.actionMode()));
-    }
-
-    void applyScoresUpdated(ScoresUpdatedPayload payload) {
-        if (lockGame(payload.gameId()).phase() == Phase.GAME_ENDED) {
-            return;
-        }
-        for (var update : payload.updates()) {
-            stores.gamePlayers()
-                    .findByGameIdAndPlayerId(payload.gameId(), update.playerId())
-                    .ifPresent(existing ->
-                            stores.gamePlayers().save(payload.gameId(), existing.withScore(update.newTotal())));
-        }
-    }
-
-    // Public per-seat state like the score: every listed seat takes that era's cumulative value, which an older era's
-    // fact never replaces. Find-or-create because the roster row may not exist yet under out-of-order delivery.
-    void applyEraStandingsUpdated(EraStandingsUpdatedPayload payload) {
-        var projection = lockGame(payload.gameId());
-        if (projection.phase() == Phase.GAME_ENDED) {
-            return;
-        }
-        var event = EraStandingsEvent.from(payload);
-        var changed = false;
-        for (var seat : event.seats()) {
-            var player = findOrCreateGamePlayer(event.gameId(), seat.standing().playerId());
-            var updated = player.withMatchPoints(event.eraNumber(), seat.cumulativePoints());
-            if (updated != player) {
-                stores.gamePlayers().save(event.gameId(), updated);
-                changed = true;
-            } else if (player.matchPointsEra() == event.eraNumber()
-                    && !player.matchPoints().equals(seat.cumulativePoints())) {
-                log.warn(
-                        "Conflicting cumulative standings for game {} era {} player {}",
-                        event.gameId(),
-                        event.eraNumber(),
-                        player.playerId());
-            }
-        }
-        if (changed) {
-            stores.gameProjections().save(projection);
-        }
-    }
-
-    // Only a blocked Annihilate tells the player anything new; the record is caller-scoped and attached to their own
-    // submission when the state is read, so either arrival order of the two facts gives the same view.
-    void applyAnnihilationResolved(AnnihilationResolvedPayload payload) {
-        if (!Boolean.TRUE.equals(payload.blockedByChainProtection())
-                || isStaleEra(payload.gameId(), payload.eraNumber(), "AnnihilationResolved")) {
-            return;
-        }
-        stores.blockedAnnihilations()
-                .saveIfAbsent(new BlockedAnnihilation(
-                        payload.gameId(), payload.annihilatingPlayerId(), payload.eraNumber(), payload.roundNumber()));
-        touchRevision(payload.gameId());
     }
 
     void applyOutcomeApplied(OutcomeAppliedPayload payload) {
@@ -1294,9 +1099,7 @@ class ProjectionEventApplier {
                         payload.gameId(),
                         payload.playerId(),
                         payload.eraNumber(),
-                        null,
                         PlayerSubmission.SubmissionWindow.DECLARATION,
-                        null,
                         null,
                         null,
                         null));
@@ -1349,26 +1152,10 @@ class ProjectionEventApplier {
                         List.of(new TerminalResult.TerminalWinner(
                                 payload.winnerId(),
                                 payload.faction().name(),
-                                payload.winType(),
-                                resolveWinConditions(payload).orElse(null))));
+                                payload.winType() == null
+                                        ? null
+                                        : payload.winType().name())));
         touchRevision(payload.gameId());
-    }
-
-    /** Empty when the winner met no normal-victory condition (last-player-standing and special endings). */
-    private static Optional<List<String>> resolveWinConditions(WinConditionMetPayload payload) {
-        if (payload.winConditions() != null && !payload.winConditions().isEmpty()) {
-            var conditions = payload.winConditions().stream()
-                    .filter(condition -> condition != WinCondition.UNKNOWN)
-                    .map(Enum::name)
-                    .toList();
-            if (!conditions.isEmpty()) {
-                return Optional.of(conditions);
-            }
-        }
-        if ("SCORE_THRESHOLD".equals(payload.winType()) || "FACTION_OBJECTIVE".equals(payload.winType())) {
-            return Optional.of(List.of(payload.winType()));
-        }
-        return Optional.empty();
     }
 
     void applyTimelineCollapsed(TimelineCollapsedPayload payload) {

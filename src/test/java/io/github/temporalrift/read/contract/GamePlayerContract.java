@@ -7,7 +7,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import io.github.temporalrift.read.projection.domain.model.GamePlayer;
-import io.github.temporalrift.read.projection.domain.model.MatchPoints;
 import io.github.temporalrift.read.projection.domain.port.out.GamePlayerRepository;
 
 public abstract class GamePlayerContract extends PortContract {
@@ -16,7 +15,7 @@ public abstract class GamePlayerContract extends PortContract {
 
     @Test
     void aSavedPlayerIsFoundByGameAndPlayer() {
-        var player = new GamePlayer(UUID.randomUUID(), 3, true, "ERASERS", "Ada");
+        var player = new GamePlayer(UUID.randomUUID(), true, "ERASERS", "Ada");
 
         inTransaction(() -> port().save(gameId, player));
 
@@ -27,29 +26,14 @@ public abstract class GamePlayerContract extends PortContract {
     }
 
     @Test
-    void savingAgainReplacesScoreConnectionFactionNameAndSeat() {
+    void savingAgainReplacesConnectionFactionNameAndSeat() {
         var playerId = UUID.randomUUID();
-        inTransaction(() -> port().save(gameId, new GamePlayer(playerId, 0, true, null, null)));
+        inTransaction(() -> port().save(gameId, new GamePlayer(playerId, true, null, null)));
 
-        inTransaction(() -> port().save(gameId, new GamePlayer(playerId, 7, false, "WEAVERS", "Ada L.", 2)));
+        inTransaction(() -> port().save(gameId, new GamePlayer(playerId, false, "WEAVERS", "Ada L.", 2)));
 
         assertThat(inTransaction(() -> port().findByGameId(gameId)))
-                .containsExactly(new GamePlayer(playerId, 7, false, "WEAVERS", "Ada L.", 2));
-    }
-
-    @Test
-    void matchPointsAndTheirEraAreStoredAndReplaced() {
-        var playerId = UUID.randomUUID();
-        var first = new GamePlayer(playerId, 4, true, null, "Ada", 0).withMatchPoints(1, new MatchPoints(5, 2));
-        inTransaction(() -> port().save(gameId, first));
-        assertThat(inTransaction(() -> port().findByGameIdAndPlayerId(gameId, playerId)))
-                .contains(first);
-
-        var later = first.withMatchPoints(2, new MatchPoints(7, 1));
-        inTransaction(() -> port().save(gameId, later));
-
-        assertThat(inTransaction(() -> port().findByGameIdAndPlayerId(gameId, playerId)))
-                .contains(later);
+                .containsExactly(new GamePlayer(playerId, false, "WEAVERS", "Ada L.", 2));
     }
 
     @Test
@@ -86,8 +70,8 @@ public abstract class GamePlayerContract extends PortContract {
     @Test
     void playersNotYetSeatedComeLastOrderedByPlayerId() {
         var seated = seated(0, "Seated");
-        var high = new GamePlayer(HIGH, 0, true, null, null);
-        var low = new GamePlayer(LOW, 0, true, null, null);
+        var high = new GamePlayer(HIGH, true, null, null);
+        var low = new GamePlayer(LOW, true, null, null);
         inTransaction(() -> {
             port().save(gameId, high);
             port().save(gameId, low);
@@ -98,6 +82,6 @@ public abstract class GamePlayerContract extends PortContract {
     }
 
     private static GamePlayer seated(int seat, String name) {
-        return new GamePlayer(UUID.randomUUID(), 0, true, null, name, seat);
+        return new GamePlayer(UUID.randomUUID(), true, null, name, seat);
     }
 }

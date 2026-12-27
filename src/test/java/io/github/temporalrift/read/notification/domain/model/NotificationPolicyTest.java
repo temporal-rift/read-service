@@ -156,141 +156,40 @@ class NotificationPolicyTest {
     }
 
     @Test
-    void scoresUpdatedKeepsFactionAndReasonOnlyForTheOwningEntry() {
-        var owner = UUID.randomUUID();
-        var opponent = UUID.randomUUID();
-        var payload = objectMapper.readTree("""
-                {"gameId":"%s","eraNumber":1,"updates":[
-                    {"playerId":"%s","faction":"PROPHETS","pointsDelta":4,
-                     "reason":"EVENT_RESOLVED_AS_WRITTEN","newTotal":12},
-                    {"playerId":"%s","faction":"ERASERS","pointsDelta":2,
-                     "reason":"ANNIHILATED_OUTCOME","newTotal":6}
+    void onlyPublicMarksCanBeBroadcast() {
+        assertThat(policy.deliveryFor("ObjectiveMarksBanked")).isEqualTo(NotificationPolicy.Delivery.BROADCAST);
+        for (var name : Set.of(
+                "ScoresUpdated",
+                "EraStandingsUpdated",
+                "MimicCopyResolved",
+                "AnnihilationResolved",
+                "EraResolutionCompleted")) {
+            assertThat(policy.deliveryFor(name)).isEqualTo(NotificationPolicy.Delivery.NEVER);
+        }
+        var player = UUID.randomUUID();
+        var input = objectMapper.readTree("""
+                {"eraNumber":2,"evaluations":[1],"marks":[
+                    {"playerId":"%s","delta":1,"total":2,"reason":"PRIVATE","target":{}}
                 ]}
-                """.formatted(UUID.randomUUID(), owner, opponent));
+                """.formatted(player));
 
-        var view = policy.scoresUpdatedFor(payload, owner);
-
-        var updates = view.get("updates");
-        var ownEntry = updates.get(0);
-        assertThat(ownEntry.get("faction").asText()).isEqualTo("PROPHETS");
-        assertThat(ownEntry.get("reason").asText()).isEqualTo("EVENT_RESOLVED_AS_WRITTEN");
-        assertThat(ownEntry.get("playerId").asText()).isEqualTo(owner.toString());
-        assertThat(ownEntry.get("pointsDelta").asInt()).isEqualTo(4);
-        assertThat(ownEntry.get("newTotal").asInt()).isEqualTo(12);
-
-        var opponentEntry = updates.get(1);
-        assertThat(opponentEntry.has("faction")).isFalse();
-        assertThat(opponentEntry.has("reason")).isFalse();
-        assertThat(opponentEntry.get("playerId").asText()).isEqualTo(opponent.toString());
-        assertThat(opponentEntry.get("pointsDelta").asInt()).isEqualTo(2);
-        assertThat(opponentEntry.get("newTotal").asInt()).isEqualTo(6);
+        assertThat(policy.publicPayloadFor("ObjectiveMarksBanked", input))
+                .isEqualTo(objectMapper.readTree("""
+                {"eraNumber":2,"marks":[{"playerId":"%s","delta":1,"total":2}]}
+                """.formatted(player)));
+        assertThat(input.has("evaluations")).isTrue();
     }
 
     @Test
-    void scoresUpdatedStripsEveryEntryWhenViewerOwnsNone() {
-        var payload = objectMapper.readTree("""
-                {"gameId":"%s","eraNumber":0,"updates":[
-                    {"playerId":"%s","faction":"REVISIONISTS","pointsDelta":6,
-                     "reason":"MIMIC_NEVER_TRACED","newTotal":18}
-                ]}
-                """.formatted(UUID.randomUUID(), UUID.randomUUID()));
-
-        var view = policy.scoresUpdatedFor(payload, UUID.randomUUID());
-
-        var entry = view.get("updates").get(0);
-        assertThat(entry.has("faction")).isFalse();
-        assertThat(entry.has("reason")).isFalse();
-    }
-
-    @Test
-    void scoresUpdatedKeepsSuppressedByOnlyForItsOwner() {
-        var owner = UUID.randomUUID();
-        var payload = objectMapper.readTree("""
-                {"gameId":"%s","eraNumber":1,"updates":[
-                    {"playerId":"%s","faction":"ERASERS","pointsDelta":0,"reason":"CORRUPTED_OPPONENT_CARD",
-                     "suppressedBy":"ANNIHILATED_OUTCOME","newTotal":9}
-                ]}
-                """.formatted(UUID.randomUUID(), owner));
-
-        var ownView = policy.scoresUpdatedFor(payload, owner).get("updates").get(0);
-        var otherView = policy.scoresUpdatedFor(payload, UUID.randomUUID())
-                .get("updates")
-                .get(0);
-
-        assertThat(ownView.get("suppressedBy").asText()).isEqualTo("ANNIHILATED_OUTCOME");
-        assertThat(ownView.get("reason").asText()).isEqualTo("CORRUPTED_OPPONENT_CARD");
-        assertThat(otherView.has("suppressedBy")).isFalse();
-        assertThat(otherView.has("reason")).isFalse();
-        assertThat(otherView.has("faction")).isFalse();
-        assertThat(otherView.get("pointsDelta").asInt()).isZero();
-    }
-
-    @Test
-    void scoresUpdatedForwardsAVoidedBetReasonToItsOwnerUnchanged() {
-        var owner = UUID.randomUUID();
-        var payload = objectMapper.readTree("""
-                {"gameId":"%s","eraNumber":2,"updates":[
-                    {"playerId":"%s","faction":"WEAVERS","pointsDelta":2,"reason":"CHAIN_LINK_VOIDED","newTotal":11}
-                ]}
-                """.formatted(UUID.randomUUID(), owner));
-
-        var entry = policy.scoresUpdatedFor(payload, owner).get("updates").get(0);
-
-        assertThat(entry.get("reason").asText()).isEqualTo("CHAIN_LINK_VOIDED");
-    }
-
-    @Test
-    void eraStandingsAreBroadcastAndServiceOnlyResolutionFactsAreNeverForwarded() {
-        assertThat(policy.deliveryFor("EraStandingsUpdated")).isEqualTo(NotificationPolicy.Delivery.BROADCAST);
-        assertThat(policy.identityFieldsToRedact("EraStandingsUpdated")).isEmpty();
-        assertThat(policy.deliveryFor("MimicCopyResolved")).isEqualTo(NotificationPolicy.Delivery.NEVER);
-        assertThat(policy.deliveryFor("AnnihilationResolved")).isEqualTo(NotificationPolicy.Delivery.NEVER);
-    }
-
-    @Test
-    void scoresUpdatedPassesThroughPayloadsWithoutAnUpdatesArray() {
-        var payload = objectMapper.readTree("{\"gameId\":\"" + UUID.randomUUID() + "\"}");
-
-        assertThat(policy.scoresUpdatedFor(payload, UUID.randomUUID())).isEqualTo(payload);
-    }
-
-    @Test
-    void scoresUpdatedPublicViewRedactsAndOwnerViewDoesNotAliasInput() {
-        var owner = UUID.fromString("12345678-1234-1234-1234-123456789abc");
-        var payload = objectMapper.readTree("""
-                {"updates":[{"playerId":"12345678-1234-1234-1234-123456789ABC",
-                             "faction":"WEAVERS","reason":"PRIVATE","suppressedBy":"OTHER_PRIVATE"}]}
-                """);
-
-        var publicEntry =
-                policy.publicPayloadFor("ScoresUpdated", payload).get("updates").get(0);
-        var ownerEntry = policy.scoresUpdatedFor(payload, owner).get("updates").get(0);
-        assertThat(publicEntry.has("faction")).isFalse();
-        assertThat(publicEntry.has("reason")).isFalse();
-        assertThat(publicEntry.has("suppressedBy")).isFalse();
-        assertThat(ownerEntry)
-                .isEqualTo(payload.get("updates").get(0))
-                .isNotSameAs(payload.get("updates").get(0));
-    }
-
-    @Test
-    void eraStandingsBroadcastIncludesOnlyPublicContractFields() {
-        var payload = objectMapper.readTree("""
-                {"gameId":"game","eraNumber":1,"privateField":true,"standings":[
-                    {"playerId":"seat","eraScore":8,"eligible":true,"faction":"WEAVERS",
-                     "eraAward":{"numerator":1,"denominator":2,"reason":"PRIVATE"},
-                     "matchPoints":{"numerator":7,"denominator":2}}
-                ]}
-                """);
-        var expected = objectMapper.readTree("""
-                {"gameId":"game","eraNumber":1,"standings":[
-                    {"playerId":"seat","eraScore":8,"eligible":true,
-                     "eraAward":{"numerator":1,"denominator":2},
-                     "matchPoints":{"numerator":7,"denominator":2}}
-                ]}
-                """);
-
-        assertThat(policy.publicPayloadFor("EraStandingsUpdated", payload)).isEqualTo(expected);
-        assertThat(payload.get("standings").get(0).has("faction")).isTrue();
+    void malformedOrRepeatedSeatsAreNeverDelivered() {
+        var player = UUID.randomUUID();
+        var valid = """
+                {"playerId":"%s","delta":1,"total":2}
+                """.formatted(player);
+        for (var row : Set.of(valid, "null", "{}", "{\"playerId\":\"bad\",\"delta\":1,\"total\":2}")) {
+            var input = objectMapper.readTree("{\"marks\":[" + valid + "," + row + "]}");
+            assertThat(policy.publicPayloadFor("ObjectiveMarksBanked", input).isNull())
+                    .isTrue();
+        }
     }
 }

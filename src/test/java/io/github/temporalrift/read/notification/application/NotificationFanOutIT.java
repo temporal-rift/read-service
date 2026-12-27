@@ -85,7 +85,7 @@ class NotificationFanOutIT {
     }
 
     @Test
-    void scoresUpdatedHidesOpponentFactionAndReasonForMidGameAndEndGameEntries() {
+    void onlyThePublicBankReachesPlayersAndObservers() {
         var gameId = UUID.randomUUID();
         var playerA = UUID.randomUUID();
         var playerB = UUID.randomUUID();
@@ -94,49 +94,23 @@ class NotificationFanOutIT {
         var sessionB = register(gameId, playerB);
         var sessionC = register(gameId, playerC);
 
-        fanOut.fanOut(message(gameId, "ScoresUpdated", """
-                {"gameId":"%s","eraNumber":1,"updates":[
-                    {"playerId":"%s","faction":"PROPHETS","pointsDelta":4,
-                     "reason":"EVENT_RESOLVED_AS_WRITTEN","newTotal":12}
+        fanOut.fanOut(message(gameId, "ScoresUpdated", "{\"updates\":[{},{}]}"));
+        fanOut.fanOut(message(gameId, "ObjectiveMarksBanked", """
+                {"gameId":"%s","eraNumber":1,"marks":[
+                    {"playerId":"%s","delta":1,"total":1,"reason":"PRIVATE"},
+                    {"playerId":"%s","delta":0,"total":0}
                 ]}
-                """.formatted(gameId, playerA)));
-        fanOut.fanOut(message(gameId, "ScoresUpdated", """
-                {"gameId":"%s","eraNumber":0,"updates":[
-                    {"playerId":"%s","faction":"REVISIONISTS","pointsDelta":6,
-                     "reason":"MIMIC_NEVER_TRACED","newTotal":18}
-                ]}
-                """.formatted(gameId, playerB)));
+                """.formatted(gameId, playerA, playerB)));
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-            assertThat(sessionA.messages()).hasSize(2);
-            assertThat(sessionB.messages()).hasSize(2);
-            assertThat(sessionC.messages()).hasSize(2);
+            assertThat(sessionA.messages()).hasSize(1);
+            assertThat(sessionB.messages()).hasSize(1);
+            assertThat(sessionC.messages()).hasSize(1);
         });
-
-        var ownEraOneEntry = sessionA.messages().get(0).payload().get("updates").get(0);
-        assertThat(ownEraOneEntry.get("faction").asText()).isEqualTo("PROPHETS");
-        assertThat(ownEraOneEntry.get("reason").asText()).isEqualTo("EVENT_RESOLVED_AS_WRITTEN");
-
-        for (var session : List.of(sessionB, sessionC)) {
-            var opponentEraOneEntry =
-                    session.messages().get(0).payload().get("updates").get(0);
-            assertThat(opponentEraOneEntry.has("faction")).isFalse();
-            assertThat(opponentEraOneEntry.has("reason")).isFalse();
-            assertThat(opponentEraOneEntry.get("playerId").asText()).isEqualTo(playerA.toString());
-            assertThat(opponentEraOneEntry.get("newTotal").asInt()).isEqualTo(12);
-        }
-
-        var ownEndGameEntry =
-                sessionB.messages().get(1).payload().get("updates").get(0);
-        assertThat(ownEndGameEntry.get("faction").asText()).isEqualTo("REVISIONISTS");
-        assertThat(ownEndGameEntry.get("reason").asText()).isEqualTo("MIMIC_NEVER_TRACED");
-
-        for (var session : List.of(sessionA, sessionC)) {
-            var opponentEndGameEntry =
-                    session.messages().get(1).payload().get("updates").get(0);
-            assertThat(opponentEndGameEntry.has("faction")).isFalse();
-            assertThat(opponentEndGameEntry.has("reason")).isFalse();
-        }
+        var bank = sessionA.messages().getFirst().payload();
+        assertThat(bank.get("marks").get(0).has("reason")).isFalse();
+        assertThat(sessionB.messages().getFirst().payload()).isEqualTo(bank);
+        assertThat(sessionC.messages().getFirst().payload()).isEqualTo(bank);
     }
 
     private CapturingDelivery register(UUID gameId, UUID playerId) {

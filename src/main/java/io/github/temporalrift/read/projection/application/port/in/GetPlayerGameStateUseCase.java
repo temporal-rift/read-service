@@ -25,7 +25,6 @@ import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
 import io.github.temporalrift.read.projection.domain.model.RoundPlan;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
-import io.github.temporalrift.read.projection.domain.model.VictoryRules;
 
 public interface GetPlayerGameStateUseCase {
 
@@ -46,7 +45,6 @@ public interface GetPlayerGameStateUseCase {
             List<HandCard> myHand,
             PendingHandSelection pendingHandSelection,
             List<RevealedIntelEntry> myRevealedIntel,
-            int myScore,
             List<GamePlayer> players,
             List<GameActiveEvent> activeEvents,
             LastRoundSummary lastRoundSummary,
@@ -69,13 +67,11 @@ public interface GetPlayerGameStateUseCase {
             List<PlayerSubmission> mySubmissions,
             TerminalResult terminalResult,
             ForesightPreview myForesightPreview,
-            SubmissionProgress actionRoundProgress,
             SubmissionProgress paradoxResolutionProgress,
             List<UUID> affectedEventIds,
             List<UUID> cascadedEventIds,
             List<ResolutionCardOffer.Card> myEligibleResolutionCards,
             List<SpecialAvailability> mySpecialAvailability,
-            VictoryRules victory,
             RoundActionMode actionMode,
             RoundPlan.View myRoundPlan,
             List<UUID> readyPlayerIds,
@@ -87,7 +83,6 @@ public interface GetPlayerGameStateUseCase {
             }
         }
 
-        /** A result without victory rules: the field is absent ({@code null}). */
         public Result(
                 UUID gameId,
                 int eraNumber,
@@ -96,7 +91,6 @@ public interface GetPlayerGameStateUseCase {
                 List<HandCard> myHand,
                 PendingHandSelection pendingHandSelection,
                 List<RevealedIntelEntry> myRevealedIntel,
-                int myScore,
                 List<GamePlayer> players,
                 List<GameActiveEvent> activeEvents,
                 LastRoundSummary lastRoundSummary,
@@ -119,7 +113,6 @@ public interface GetPlayerGameStateUseCase {
                 List<PlayerSubmission> mySubmissions,
                 TerminalResult terminalResult,
                 ForesightPreview myForesightPreview,
-                SubmissionProgress actionRoundProgress,
                 SubmissionProgress paradoxResolutionProgress,
                 List<UUID> affectedEventIds,
                 List<UUID> cascadedEventIds,
@@ -133,7 +126,6 @@ public interface GetPlayerGameStateUseCase {
                     myHand,
                     pendingHandSelection,
                     myRevealedIntel,
-                    myScore,
                     players,
                     activeEvents,
                     lastRoundSummary,
@@ -156,13 +148,11 @@ public interface GetPlayerGameStateUseCase {
                     mySubmissions,
                     terminalResult,
                     myForesightPreview,
-                    actionRoundProgress,
                     paradoxResolutionProgress,
                     affectedEventIds,
                     cascadedEventIds,
                     myEligibleResolutionCards,
                     mySpecialAvailability,
-                    null,
                     null,
                     null,
                     null,
@@ -178,7 +168,6 @@ public interface GetPlayerGameStateUseCase {
                 List<HandCard> myHand,
                 PendingHandSelection pendingHandSelection,
                 List<RevealedIntelEntry> myRevealedIntel,
-                int myScore,
                 List<GamePlayer> players,
                 List<GameActiveEvent> activeEvents,
                 LastRoundSummary lastRoundSummary,
@@ -201,7 +190,6 @@ public interface GetPlayerGameStateUseCase {
                 List<PlayerSubmission> mySubmissions,
                 TerminalResult terminalResult,
                 ForesightPreview myForesightPreview,
-                SubmissionProgress actionRoundProgress,
                 SubmissionProgress paradoxResolutionProgress,
                 List<UUID> affectedEventIds,
                 List<UUID> cascadedEventIds,
@@ -214,7 +202,6 @@ public interface GetPlayerGameStateUseCase {
                     myHand,
                     pendingHandSelection,
                     myRevealedIntel,
-                    myScore,
                     players,
                     activeEvents,
                     lastRoundSummary,
@@ -237,7 +224,6 @@ public interface GetPlayerGameStateUseCase {
                     mySubmissions,
                     terminalResult,
                     myForesightPreview,
-                    actionRoundProgress,
                     paradoxResolutionProgress,
                     affectedEventIds,
                     cascadedEventIds,
@@ -253,7 +239,6 @@ public interface GetPlayerGameStateUseCase {
                 List<HandCard> myHand,
                 PendingHandSelection pendingHandSelection,
                 List<RevealedIntelEntry> myRevealedIntel,
-                int myScore,
                 List<GamePlayer> players,
                 List<GameActiveEvent> activeEvents,
                 LastRoundSummary lastRoundSummary,
@@ -282,7 +267,6 @@ public interface GetPlayerGameStateUseCase {
                     myHand,
                     pendingHandSelection,
                     myRevealedIntel,
-                    myScore,
                     players,
                     activeEvents,
                     lastRoundSummary,
@@ -306,7 +290,6 @@ public interface GetPlayerGameStateUseCase {
                     terminalResult,
                     myForesightPreview,
                     null,
-                    null,
                     List.of(),
                     List.of(),
                     null);
@@ -320,7 +303,6 @@ public interface GetPlayerGameStateUseCase {
                 List<HandCard> myHand,
                 PendingHandSelection pendingHandSelection,
                 List<RevealedIntelEntry> myRevealedIntel,
-                int myScore,
                 List<GamePlayer> players,
                 List<GameActiveEvent> activeEvents) {
             this(
@@ -331,7 +313,6 @@ public interface GetPlayerGameStateUseCase {
                     myHand,
                     pendingHandSelection,
                     myRevealedIntel,
-                    myScore,
                     players,
                     activeEvents,
                     null,
@@ -347,7 +328,6 @@ public interface GetPlayerGameStateUseCase {
                 List<HandCard> myHand,
                 PendingHandSelection pendingHandSelection,
                 List<RevealedIntelEntry> myRevealedIntel,
-                int myScore,
                 List<GamePlayer> players,
                 List<GameActiveEvent> activeEvents,
                 LastRoundSummary lastRoundSummary,
@@ -361,7 +341,6 @@ public interface GetPlayerGameStateUseCase {
                     myHand,
                     pendingHandSelection,
                     myRevealedIntel,
-                    myScore,
                     players,
                     activeEvents,
                     lastRoundSummary,
@@ -382,7 +361,6 @@ public interface GetPlayerGameStateUseCase {
                     List.of(),
                     List.of(),
                     List.of(),
-                    null,
                     null,
                     null,
                     null,

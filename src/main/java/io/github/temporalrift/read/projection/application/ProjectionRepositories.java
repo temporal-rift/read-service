@@ -2,7 +2,6 @@ package io.github.temporalrift.read.projection.application;
 
 import org.springframework.stereotype.Component;
 
-import io.github.temporalrift.read.projection.domain.port.out.BlockedAnnihilationRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationOfferRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationWindowRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DetectedParadoxRepository;
@@ -12,7 +11,6 @@ import io.github.temporalrift.read.projection.domain.port.out.GameActiveEventRep
 import io.github.temporalrift.read.projection.domain.port.out.GameChainRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GamePlayerRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
-import io.github.temporalrift.read.projection.domain.port.out.GameVictoryRulesRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerGameStateRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerSubmissionRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PublicBandRepository;
@@ -51,6 +49,4 @@ public record ProjectionRepositories(
         DetectedParadoxRepository detectedParadoxes,
         TerminalResultRepository terminalResults,
         SpecialAvailabilityRepository specialAvailabilities,
-        GameVictoryRulesRepository victoryRules,
-        BlockedAnnihilationRepository blockedAnnihilations,
         RoundPlanRepository roundPlans) {}

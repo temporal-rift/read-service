@@ -252,6 +252,6 @@ public record ObjectiveBoard(
                 live ? activeWriting(era, actor) : null,
                 mine,
                 Map.copyOf(totals),
-                totals.get(actor));
+                totals.getOrDefault(actor, 0));
     }
 }

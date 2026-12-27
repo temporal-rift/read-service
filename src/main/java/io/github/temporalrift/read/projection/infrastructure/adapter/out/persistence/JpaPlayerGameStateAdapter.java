@@ -33,7 +33,7 @@ class JpaPlayerGameStateAdapter implements PlayerGameStateRepository {
             entity.setHand(playerGameState.myHand().stream()
                     .map(PlayerGameStateHandCardValue::fromDomain)
                     .toList());
-            entity.setPendingHandSelection(playerGameState.pendingHandSelection());
+            entity.setPendingHandSelection(playerGameState.pendingHandSelection(), playerGameState.handEra());
             entity.setJammedEraNumber(playerGameState.jammedEraNumber());
             entity.setJammedUntilRound(playerGameState.jammedUntilRound());
         } else {

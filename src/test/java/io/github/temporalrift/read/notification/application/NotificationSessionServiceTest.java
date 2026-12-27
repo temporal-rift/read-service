@@ -44,7 +44,7 @@ class NotificationSessionServiceTest {
         var playerId = UUID.randomUUID();
         var delivery = mock(NotificationDeliveryPort.class);
         var snapshot = new GetPlayerGameStateUseCase.Result(
-                gameId, 1, Phase.LOBBY, "ERASERS", List.of(), null, List.of(), 0, List.of(), List.of());
+                gameId, 1, Phase.LOBBY, "ERASERS", List.of(), null, List.of(), List.of(), List.of());
         given(playerGameState.get(gameId, playerId)).willReturn(snapshot);
 
         service(4).connect("session", gameId, playerId, delivery);
@@ -78,7 +78,6 @@ class NotificationSessionServiceTest {
                 List.of(),
                 null,
                 List.of(),
-                0,
                 List.of(),
                 List.of(),
                 null,

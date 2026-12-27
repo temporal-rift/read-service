@@ -42,6 +42,12 @@ class PlayerGameStateEntity {
     @Column(name = "pending_hand_selection_expires_at")
     private Instant pendingHandSelectionExpiresAt;
 
+    @Column(name = "hand_era")
+    private Integer handEra;
+
+    @Column(name = "required_selection_count")
+    private Integer requiredSelectionCount;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
             name = "player_game_state_pending_hand_card",
@@ -66,14 +72,7 @@ class PlayerGameStateEntity {
         entity.hand = domain.myHand().stream()
                 .map(PlayerGameStateHandCardValue::fromDomain)
                 .toList();
-        entity.pendingHandSelectionExpiresAt = domain.pendingHandSelection() == null
-                ? null
-                : domain.pendingHandSelection().expiresAt();
-        entity.pendingHandSelectionCards = domain.pendingHandSelection() == null
-                ? List.of()
-                : domain.pendingHandSelection().cards().stream()
-                        .map(PlayerGameStatePendingHandCardValue::fromDomain)
-                        .toList();
+        entity.setPendingHandSelection(domain.pendingHandSelection(), domain.handEra());
         entity.jammedEraNumber = domain.jammedEraNumber();
         entity.jammedUntilRound = domain.jammedUntilRound();
         return entity;
@@ -91,9 +90,11 @@ class PlayerGameStateEntity {
                                 pendingHandSelectionCards.stream()
                                         .map(PlayerGameStatePendingHandCardValue::toDomain)
                                         .toList(),
+                                requiredSelectionCount,
                                 pendingHandSelectionExpiresAt),
                 jammedEraNumber,
-                jammedUntilRound);
+                jammedUntilRound,
+                handEra);
     }
 
     UUID getGameId() {
@@ -112,7 +113,9 @@ class PlayerGameStateEntity {
         this.hand = hand;
     }
 
-    void setPendingHandSelection(PendingHandSelection pendingHandSelection) {
+    void setPendingHandSelection(PendingHandSelection pendingHandSelection, Integer era) {
+        this.handEra = era;
+        requiredSelectionCount = pendingHandSelection == null ? null : pendingHandSelection.requiredSelectionCount();
         pendingHandSelectionExpiresAt = pendingHandSelection == null ? null : pendingHandSelection.expiresAt();
         pendingHandSelectionCards = pendingHandSelection == null
                 ? List.of()

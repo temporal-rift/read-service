@@ -64,14 +64,11 @@ class GameEventsKafkaConsumer {
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ACTION_ROUND_STARTED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .SPECIAL_ACTION_AVAILABILITY_REPORTED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CARD_PLAYED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ACTION_ROUND_PASSED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .PARADOX_RESOLUTION_CARDS_OFFERED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PARADOX_RESOLUTION_PASSED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .PARADOX_RESOLUTION_CARD_PLAYED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SPECIAL_ACTION_PLAYED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PLAYER_JAMMED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.INFLUENCE_TRACED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.HAND_CARD_INTERCEPTED_EVENT_TYPE,
@@ -83,9 +80,7 @@ class GameEventsKafkaConsumer {
                     .ACTIVIST_DECLARATION_RECORDED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.EXPOSE_SIGNATURE_REVEALED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.EXPOSE_BEHAVIOR_CHANGED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.SCORES_UPDATED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.OBJECTIVE_MARKS_BANKED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ERA_STANDINGS_UPDATED_EVENT_TYPE);
+            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.OBJECTIVE_MARKS_BANKED_EVENT_TYPE);
 
     // The subset of KNOWN_EVENT_TYPES that ProjectionEventApplier actually projects; gating dispatch() on
     // this avoids the generated dispatchers' eager deserialization for a known-but-unprojected type.
@@ -114,14 +109,11 @@ class GameEventsKafkaConsumer {
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ACTION_ROUND_STARTED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .SPECIAL_ACTION_AVAILABILITY_REPORTED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.CARD_PLAYED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ACTION_ROUND_PASSED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .PARADOX_RESOLUTION_CARDS_OFFERED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PARADOX_RESOLUTION_PASSED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract
                     .PARADOX_RESOLUTION_CARD_PLAYED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.SPECIAL_ACTION_PLAYED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ACTION_ROUND_CLOSED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.ROUND_SUMMARY_PUBLISHED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.PLAYER_JAMMED_EVENT_TYPE,
@@ -131,9 +123,7 @@ class GameEventsKafkaConsumer {
                     .ACTIVIST_DECLARATION_RECORDED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.EXPOSE_SIGNATURE_REVEALED_EVENT_TYPE,
             io.github.temporalrift.asyncapi.actionevents.GeneratedChannelContract.EXPOSE_BEHAVIOR_CHANGED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.SCORES_UPDATED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.OBJECTIVE_MARKS_BANKED_EVENT_TYPE,
-            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.ERA_STANDINGS_UPDATED_EVENT_TYPE);
+            io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.OBJECTIVE_MARKS_BANKED_EVENT_TYPE);
 
     private final InboundEventAdmission admission;
     private final SessionEventDispatcher session;

@@ -8,7 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import io.github.temporalrift.asyncapi.scoringevents.GeneratedChannelContract.EraStandingsUpdatedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraEndedPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EventsDrawnPayload;
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.HandSelectedPayload;
@@ -76,19 +75,6 @@ class GameHistoryEventApplier {
                         card.dealSlot()))
                 .toList();
         update(payload.gameId(), payload.eraNumber(), history -> history.recordDealtHand(payload.playerId(), cards));
-    }
-
-    // Copied as published: the era's public standings in seat order, each award an exact fraction.
-    void applyEraStandingsUpdated(EraStandingsUpdatedPayload payload) {
-        var event = EraStandingsEvent.from(payload);
-        var standings =
-                event.seats().stream().map(EraStandingsEvent.Seat::standing).toList();
-        update(event.gameId(), event.eraNumber(), history -> {
-            if (history.standings() != null && !history.standings().equals(standings)) {
-                log.warn("Conflicting history standings for game {} era {}", event.gameId(), event.eraNumber());
-            }
-            return history.recordStandings(standings);
-        });
     }
 
     private void update(UUID gameId, int eraNumber, UnaryOperator<GameHistoryProjection> update) {

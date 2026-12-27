@@ -1,7 +1,6 @@
 package io.github.temporalrift.read.simulation;
 
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -55,8 +54,8 @@ final class SimulationFacts {
                 Map.of(
                         "gameId",
                         gameId,
-                        "victory",
-                        Map.of("standingsFormat", "TOTAL", "normalVictory", true, "winScoreThreshold", 20),
+                        "objectiveMarkRules",
+                        Map.of("maxEras", 5, "maxMarksPerEra", 1),
                         "lobbyId",
                         UUID.randomUUID(),
                         "players",
@@ -69,25 +68,17 @@ final class SimulationFacts {
                         30));
         final Fact scored = Fact.of(
                 GAME_EVENTS,
-                "ScoresUpdated",
+                "ObjectiveMarksBanked",
                 gameId,
                 Map.of(
                         "gameId",
                         gameId,
                         "eraNumber",
                         1,
-                        "updates",
-                        List.of(Map.of(
-                                "playerId",
-                                player1,
-                                "faction",
-                                "ERASERS",
-                                "pointsDelta",
-                                4,
-                                "reason",
-                                "R",
-                                "newTotal",
-                                4))));
+                        "marks",
+                        List.of(
+                                Map.of("playerId", player1, "delta", 1, "total", 1),
+                                Map.of("playerId", player2, "delta", 0, "total", 0))));
         final Fact ended = Fact.of(
                 GAME_EVENTS,
                 "GameEnded",
@@ -96,26 +87,18 @@ final class SimulationFacts {
                         "gameId",
                         gameId,
                         "endReason",
-                        "WIN_CONDITION_MET",
+                        "TIMELINE_STABILIZED",
                         "finalScores",
                         List.of(
-                                Map.of("playerId", player1, "faction", "ERASERS", "score", 4),
-                                Map.of("playerId", player2, "faction", "WEAVERS", "score", 0))));
+                                Map.of("playerId", player1, "faction", "ERASERS", "objectiveMarks", 1),
+                                Map.of("playerId", player2, "faction", "WEAVERS", "objectiveMarks", 0))));
 
         /** Records between the start and the end that fill the era, history and intel projections. */
         List<Fact> midGame() {
-            var played = new HashMap<String, Object>();
-            played.put("gameId", gameId);
-            played.put("eraNumber", 1);
-            played.put("roundNumber", 1);
-            played.put("playerId", player1);
-            played.put("cardInstanceId", UUID.randomUUID());
-            played.put("cardType", "PUSH");
-            played.put("grade", "II");
-            played.put("targetEventId", eventId);
-            played.put("sourceOutcomeId", null);
-            played.put("targetOutcomeId", outcomeId);
-            var card = Map.of("cardInstanceId", UUID.randomUUID(), "cardType", "SCAN", "grade", "I", "dealSlot", 1);
+            var cards = java.util.stream.IntStream.rangeClosed(1, 5)
+                    .mapToObj(slot -> Map.of(
+                            "cardInstanceId", UUID.randomUUID(), "cardType", "SCAN", "grade", "I", "dealSlot", slot))
+                    .toList();
             return List.of(
                     Fact.of(
                             GAME_EVENTS,
@@ -148,6 +131,10 @@ final class SimulationFacts {
                                     List.of(Map.of(
                                             "eventId",
                                             eventId,
+                                            "theme",
+                                            "CONFLICT",
+                                            "successorThemes",
+                                            List.of("POLITICS", "SURVIVAL"),
                                             "title",
                                             "Test Event",
                                             "carryOverState",
@@ -161,6 +148,22 @@ final class SimulationFacts {
                                                     "initialProbability",
                                                     100)))))),
                     Fact.of(
+                            TIMELINE_EVENTS,
+                            "EraOpeningPublished",
+                            gameId,
+                            Map.of(
+                                    "gameId",
+                                    gameId,
+                                    "eraNumber",
+                                    1,
+                                    "events",
+                                    List.of(Map.of(
+                                            "eventId",
+                                            eventId,
+                                            "outcomes",
+                                            List.of(Map.of(
+                                                    "outcomeId", outcomeId, "weight", 100, "eligible", true)))))),
+                    Fact.of(
                             GAME_EVENTS,
                             "HandDealt",
                             gameId,
@@ -171,10 +174,12 @@ final class SimulationFacts {
                                     1,
                                     "playerId",
                                     player1,
+                                    "requiredSelectionCount",
+                                    5,
                                     "selectionExpiresAt",
                                     "2026-10-05T19:05:00Z",
                                     "cards",
-                                    List.of(card))),
+                                    cards)),
                     Fact.of(
                             GAME_EVENTS,
                             "HandSelected",
@@ -189,7 +194,7 @@ final class SimulationFacts {
                                     "selectionOrigin",
                                     "PLAYER",
                                     "cards",
-                                    List.of(card))),
+                                    cards)),
                     Fact.of(
                             GAME_EVENTS,
                             "ActionRoundStarted",
@@ -205,7 +210,11 @@ final class SimulationFacts {
                                     60,
                                     "pendingPlayerIds",
                                     List.of(player1, player2))),
-                    Fact.of(GAME_EVENTS, "CardPlayed", gameId, played),
+                    Fact.of(
+                            GAME_EVENTS,
+                            "RoundParticipantReady",
+                            gameId,
+                            Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", player1)),
                     Fact.of(
                             TIMELINE_EVENTS,
                             "ProbabilityStateRevealed",

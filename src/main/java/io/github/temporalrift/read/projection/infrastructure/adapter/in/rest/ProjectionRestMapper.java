@@ -3,11 +3,8 @@ package io.github.temporalrift.read.projection.infrastructure.adapter.in.rest;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 
 import io.github.temporalrift.read.projection.application.port.in.GetGameHistoryUseCase;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
@@ -46,7 +43,6 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.Deadlines;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.DealtHandCard;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.EligibleResolutionCard;
-import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.EraStanding;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.EventOutcome;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ExposeSignature;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.Faction;
@@ -60,9 +56,9 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.GameResult;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.GameWinner;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.HandCard;
-import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.MatchPoints;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.MySubmission;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ObjectiveMark;
+import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ObjectiveMarkRules;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.OpenParadox;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.ParadoxType;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.PendingChainLink;
@@ -87,38 +83,35 @@ import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.SubmissionTargets;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.SubmissionWindow;
 import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.SubmittedCard;
-import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.VictoryRules;
-import io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.WinCondition;
 
 /** Maps projection query results to generated response DTOs. */
 final class ProjectionRestMapper {
 
     private ProjectionRestMapper() {}
 
-    static PlayerGameStateResponse toResponse(GetPlayerGameStateUseCase.Result result, int maxEras) {
+    static PlayerGameStateResponse toResponse(GetPlayerGameStateUseCase.Result result) {
         var myRevealedIntel = result.myRevealedIntel().stream()
                 .map(ProjectionRestMapper::toRevealedIntel)
                 .toList();
+        var objectives = result.objectives();
         var response = new PlayerGameStateResponse(
+                new ObjectiveMarkRules(
+                        objectives.rules().maxEras(), objectives.rules().maxMarksPerEra()),
+                objectives.mine(),
                 result.gameId(),
                 result.eraNumber(),
                 io.github.temporalrift.read.projection.infrastructure.adapter.in.rest.v1.model.Phase.valueOf(
                         result.phase().name()),
-                hand(result, maxEras),
-                result.myScore(),
+                hand(result),
                 myRevealedIntel,
                 result.activeEvents().stream()
                         .map(ProjectionRestMapper::toActiveEvent)
                         .toList(),
                 result.players().stream()
-                        .map(ProjectionRestMapper::toPlayerInGame)
-                        .toList());
-        response.setVictory(toVictoryRules(result.victory()));
-        response.setActionMode(
-                result.actionMode() == null
-                        ? null
-                        : PlayerGameStateResponse.ActionModeEnum.valueOf(
-                                result.actionMode().name()));
+                        .map(player ->
+                                toPlayerInGame(player, objectives.totals().getOrDefault(player.playerId(), 0)))
+                        .toList(),
+                PlayerGameStateResponse.ActionModeEnum.TWO_SLOT);
         response.setMyRoundPlan(result.myRoundPlan() == null ? null : toRoundPlan(result.myRoundPlan()));
         response.setReadyPlayerIds(
                 result.readyPlayerIds() == null ? null : new LinkedHashSet<>(result.readyPlayerIds()));
@@ -190,10 +183,8 @@ final class ProjectionRestMapper {
         return response;
     }
 
-    private static List<HandCard> hand(GetPlayerGameStateUseCase.Result result, int maxEras) {
-        var finalEra = result.objectives() == null
-                ? maxEras
-                : result.objectives().rules().maxEras();
+    private static List<HandCard> hand(GetPlayerGameStateUseCase.Result result) {
+        var finalEra = result.objectives().rules().maxEras();
         return result.myHand().stream()
                 .map(card -> toHandCard(card, result.phase(), result.eraNumber(), finalEra))
                 .toList();
@@ -293,9 +284,6 @@ final class ProjectionRestMapper {
                     .toList());
             context.setAffectedEventIds(List.copyOf(result.affectedEventIds()));
         }
-        if (result.actionRoundProgress() != null) {
-            context.setActionRoundProgress(toSubmissionProgress(result.actionRoundProgress()));
-        }
         if (result.paradoxResolutionProgress() != null) {
             context.setParadoxResolutionProgress(toSubmissionProgress(result.paradoxResolutionProgress()));
         }
@@ -355,7 +343,6 @@ final class ProjectionRestMapper {
     private static MySubmission toMySubmission(PlayerSubmission domain) {
         var response = new MySubmission(
                 domain.eraNumber(), SubmissionWindow.valueOf(domain.window().name()), MySubmission.StatusEnum.ACCEPTED);
-        response.setRoundNumber(domain.roundNumber());
         if (domain.choice() != null) {
             response.setChoice(SubmissionChoice.valueOf(domain.choice().name()));
         }
@@ -366,24 +353,11 @@ final class ProjectionRestMapper {
                     .disguiseCategory(
                             card.disguiseCategory() == null ? null : CardCategory.valueOf(card.disguiseCategory())));
         }
-        if (domain.specialAction() != null) {
-            response.setSpecialAction(SpecialAction.valueOf(domain.specialAction()));
-        }
-        if (domain.effect() != null) {
-            response.setEffect(MySubmission.EffectEnum.fromValue(domain.effect().name()));
-        }
         if (domain.targets() != null) {
             var targets = domain.targets();
             response.setTargets(new SubmissionTargets()
                     .targetEventId(targets.targetEventId())
-                    .targetEventIds(
-                            targets.targetEventIds() == null ? null : new LinkedHashSet<>(targets.targetEventIds()))
-                    .targetOutcomeId(targets.targetOutcomeId())
-                    .sourceEventId(targets.sourceEventId())
-                    .sourceOutcomeId(targets.sourceOutcomeId())
-                    .targetPlayerId(targets.targetPlayerId())
-                    .targetPlayerIds(
-                            targets.targetPlayerIds() == null ? null : new LinkedHashSet<>(targets.targetPlayerIds())));
+                    .targetOutcomeId(targets.targetOutcomeId()));
         }
         return response;
     }
@@ -408,14 +382,11 @@ final class ProjectionRestMapper {
                             var gameWinner = new GameWinner(winner.playerId())
                                     .faction(toFaction(winner.faction()))
                                     .winType(winType);
-                            gameWinner.setWinConditions(toWinConditions(winType, winner.winConditions())
-                                    .orElse(null));
                             return gameWinner;
                         })
                         .toList(),
                 domain.finalScores().stream()
-                        .map(score -> new FinalScore(score.playerId(), score.score())
-                                .matchPoints(toMatchPoints(score.matchPoints())))
+                        .map(score -> new FinalScore(score.objectiveMarks(), score.playerId()))
                         .toList(),
                 GameResult.RevealBoundaryEnum.FACTIONS_AND_SCORES_PUBLIC);
     }
@@ -437,26 +408,6 @@ final class ProjectionRestMapper {
         } catch (IllegalArgumentException _) {
             return null;
         }
-    }
-
-    /** Empty unless the win type is a normal victory with a stored non-empty list. */
-    private static Optional<Set<WinCondition>> toWinConditions(
-            GameWinner.WinTypeEnum winType, List<String> winConditions) {
-        if (winType != GameWinner.WinTypeEnum.SCORE_THRESHOLD && winType != GameWinner.WinTypeEnum.FACTION_OBJECTIVE) {
-            return Optional.empty();
-        }
-        if (winConditions == null || winConditions.isEmpty()) {
-            return Optional.empty();
-        }
-        var mapped = new LinkedHashSet<WinCondition>();
-        for (var condition : winConditions) {
-            try {
-                mapped.add(WinCondition.fromValue(condition));
-            } catch (IllegalArgumentException _) {
-                return Optional.empty();
-            }
-        }
-        return mapped.isEmpty() ? Optional.empty() : Optional.of(mapped);
     }
 
     private static OffsetDateTime toOffsetDateTime(Instant instant) {
@@ -534,6 +485,11 @@ final class ProjectionRestMapper {
 
     private static GameHistoryEra toHistoryEra(GetGameHistoryUseCase.EraResult era) {
         var response = new GameHistoryEra(
+                era.marks() == null
+                        ? List.of()
+                        : era.marks().stream()
+                                .map(mark -> new ObjectiveMark(mark.playerId(), mark.delta(), mark.total()))
+                                .toList(),
                 era.eraNumber(),
                 era.outcomes().stream()
                         .map(outcome -> new ResolvedOutcome(
@@ -544,24 +500,11 @@ final class ProjectionRestMapper {
                         .toList(),
                 era.paradoxesCascaded(),
                 era.myHand().stream().map(ProjectionRestMapper::toDealtHandCard).toList());
-        response.setObjectiveMarks(
-                era.marks() == null
-                        ? null
-                        : era.marks().stream()
-                                .map(mark -> new ObjectiveMark(mark.playerId(), mark.delta(), mark.total()))
-                                .toList());
         response.setCascadedEvents(
                 era.cascadedEvents().isEmpty()
                         ? null
                         : era.cascadedEvents().stream()
                                 .map(event -> new CascadedEvent(event.eventId(), event.title()))
-                                .toList());
-        // Null leaves the key out: the generated list defaults to empty, and a total race has no standings.
-        response.setStandings(
-                era.standings() == null
-                        ? null
-                        : era.standings().stream()
-                                .map(ProjectionRestMapper::toEraStanding)
                                 .toList());
         return response;
     }
@@ -620,9 +563,7 @@ final class ProjectionRestMapper {
                         card.cardInstanceId(), toCardType(card.cardType()), toCardGrade(card.grade()), card.dealSlot()))
                 .toList();
         return new PendingHandSelection(
-                cards,
-                PendingHandSelection.RequiredSelectionCountEnum.NUMBER_5,
-                OffsetDateTime.ofInstant(domain.expiresAt(), ZoneOffset.UTC));
+                cards, domain.requiredSelectionCount(), OffsetDateTime.ofInstant(domain.expiresAt(), ZoneOffset.UTC));
     }
 
     private static CardGrade toCardGrade(String grade) {
@@ -648,35 +589,10 @@ final class ProjectionRestMapper {
                 outcomes);
     }
 
-    private static PlayerInGame toPlayerInGame(GamePlayer domain) {
-        var playerInGame = new PlayerInGame(domain.playerId(), domain.score(), domain.isConnected());
+    private static PlayerInGame toPlayerInGame(GamePlayer domain, int marks) {
+        var playerInGame = new PlayerInGame(marks, domain.playerId(), domain.isConnected());
         playerInGame.setFaction(toFaction(domain.faction()));
         playerInGame.setPlayerName(domain.playerName());
-        playerInGame.setMatchPoints(toMatchPoints(domain.matchPoints()));
         return playerInGame;
-    }
-
-    private static VictoryRules toVictoryRules(
-            io.github.temporalrift.read.projection.domain.model.VictoryRules domain) {
-        if (domain == null) {
-            return null;
-        }
-        var response = new VictoryRules(
-                VictoryRules.StandingsFormatEnum.fromValue(
-                        domain.standingsFormat().name()),
-                domain.normalVictory());
-        // Null leaves the key out: the generated list defaults to empty, which would read as "no awards".
-        response.setPlacementAwards(
-                domain.placementAwards() == null ? null : new ArrayList<>(domain.placementAwards()));
-        response.setWinScoreThreshold(domain.winScoreThreshold());
-        return response;
-    }
-
-    private static MatchPoints toMatchPoints(io.github.temporalrift.read.projection.domain.model.MatchPoints domain) {
-        return domain == null ? null : new MatchPoints(domain.numerator(), domain.denominator());
-    }
-
-    private static EraStanding toEraStanding(io.github.temporalrift.read.projection.domain.model.EraStanding domain) {
-        return new EraStanding(domain.playerId(), domain.eraScore(), toMatchPoints(domain.eraAward()));
     }
 }

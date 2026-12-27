@@ -2,7 +2,6 @@ package io.github.temporalrift.read.projection.application.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
@@ -21,8 +20,8 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import io.github.temporalrift.read.PendingOffers;
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
-import io.github.temporalrift.read.projection.domain.model.BlockedAnnihilation;
 import io.github.temporalrift.read.projection.domain.model.ChainStatus;
 import io.github.temporalrift.read.projection.domain.model.DeclarationOffer;
 import io.github.temporalrift.read.projection.domain.model.DeclarationWindow;
@@ -35,15 +34,13 @@ import io.github.temporalrift.read.projection.domain.model.GamePlayer;
 import io.github.temporalrift.read.projection.domain.model.GameProjection;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.LastRoundSummary;
-import io.github.temporalrift.read.projection.domain.model.MatchPoints;
+import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
 import io.github.temporalrift.read.projection.domain.model.ParadoxType;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
-import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
 import io.github.temporalrift.read.projection.domain.model.Phase;
 import io.github.temporalrift.read.projection.domain.model.PlayerGameState;
 import io.github.temporalrift.read.projection.domain.model.PlayerNotInGameException;
 import io.github.temporalrift.read.projection.domain.model.PlayerSubmission;
-import io.github.temporalrift.read.projection.domain.model.PublicBand;
 import io.github.temporalrift.read.projection.domain.model.PublicDeclaration;
 import io.github.temporalrift.read.projection.domain.model.ResolutionCardOffer;
 import io.github.temporalrift.read.projection.domain.model.RevealedHandCard;
@@ -58,8 +55,6 @@ import io.github.temporalrift.read.projection.domain.model.RoundReadiness;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailability;
 import io.github.temporalrift.read.projection.domain.model.SpecialAvailabilityReport;
 import io.github.temporalrift.read.projection.domain.model.TerminalResult;
-import io.github.temporalrift.read.projection.domain.model.VictoryRules;
-import io.github.temporalrift.read.projection.domain.port.out.BlockedAnnihilationRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationOfferRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DeclarationWindowRepository;
 import io.github.temporalrift.read.projection.domain.port.out.DetectedParadoxRepository;
@@ -69,7 +64,6 @@ import io.github.temporalrift.read.projection.domain.port.out.GameActiveEventRep
 import io.github.temporalrift.read.projection.domain.port.out.GameChainRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GamePlayerRepository;
 import io.github.temporalrift.read.projection.domain.port.out.GameProjectionRepository;
-import io.github.temporalrift.read.projection.domain.port.out.GameVictoryRulesRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerGameStateRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PlayerSubmissionRepository;
 import io.github.temporalrift.read.projection.domain.port.out.PublicBandRepository;
@@ -143,12 +137,6 @@ class GetPlayerGameStateQueryHandlerTest {
     SpecialAvailabilityRepository specialAvailabilities;
 
     @Mock
-    GameVictoryRulesRepository victoryRules;
-
-    @Mock
-    BlockedAnnihilationRepository blockedAnnihilations;
-
-    @Mock
     RoundPlanRepository roundPlans;
 
     private GetPlayerGameStateQueryHandler handler;
@@ -158,31 +146,34 @@ class GetPlayerGameStateQueryHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new GetPlayerGameStateQueryHandler(
-                new ProjectionRepositories(
-                        gameProjections,
-                        gamePlayers,
-                        gameActiveEvents,
-                        playerGameStates,
-                        revealedProbabilityIntel,
-                        revealedInfluenceIntel,
-                        revealedHandCardIntel,
-                        foresightPreviews,
-                        gameChains,
-                        publicBands,
-                        publicDeclarations,
-                        exposeFacts,
-                        playerSubmissions,
-                        declarationWindows,
-                        declarationOffers,
-                        resolutionCardOffers,
-                        detectedParadoxes,
-                        terminalResults,
-                        specialAvailabilities,
-                        victoryRules,
-                        blockedAnnihilations,
-                        roundPlans),
-                5);
+        var board = new ObjectiveBoard().pin(new ObjectiveBoard.Rules(5, 1));
+        var event = UUID.randomUUID();
+        for (int era = 1; era <= 5; era++) {
+            board.reveals().put(era, List.of(new ObjectiveBoard.Printed(event, "CONFLICT", List.of())));
+            board.openings().put(era, List.of(new ObjectiveBoard.Opening(event, List.of())));
+        }
+        Mockito.lenient().when(gameProjections.objectives(gameId)).thenReturn(Optional.of(board));
+        handler = new GetPlayerGameStateQueryHandler(new ProjectionRepositories(
+                gameProjections,
+                gamePlayers,
+                gameActiveEvents,
+                playerGameStates,
+                revealedProbabilityIntel,
+                revealedInfluenceIntel,
+                revealedHandCardIntel,
+                foresightPreviews,
+                gameChains,
+                publicBands,
+                publicDeclarations,
+                exposeFacts,
+                playerSubmissions,
+                declarationWindows,
+                declarationOffers,
+                resolutionCardOffers,
+                detectedParadoxes,
+                terminalResults,
+                specialAvailabilities,
+                roundPlans));
     }
 
     private static SpecialAvailabilityReport availability(UUID gameId, UUID playerId, int eraNumber, int roundNumber) {
@@ -203,7 +194,7 @@ class GetPlayerGameStateQueryHandlerTest {
         given(gameProjections.findByGameId(gameId))
                 .willReturn(Optional.of(new GameProjection(
                         gameId, eraNumber, phase, List.of(), null, roundNumber, null, null, 0, null)));
-        given(gamePlayers.findByGameId(gameId)).willReturn(List.of(new GamePlayer(playerId, 0, true, null)));
+        given(gamePlayers.findByGameId(gameId)).willReturn(List.of(new GamePlayer(playerId, true, null)));
     }
 
     private void givenTwoSlotParticipantInPhase(Phase phase, int eraNumber, Integer roundNumber) {
@@ -270,6 +261,7 @@ class GetPlayerGameStateQueryHandlerTest {
                         List.of(new HandCard(UUID.randomUUID(), "PUSH")),
                         null,
                         null,
+                        null,
                         null)));
         given(roundPlans.findReadiness(gameId)).willReturn(Optional.of(new RoundReadiness(gameId)));
         var declaration = new PublicDeclaration(gameId, 1, playerId, "RALLY", UUID.randomUUID(), UUID.randomUUID());
@@ -285,7 +277,6 @@ class GetPlayerGameStateQueryHandlerTest {
                 .isEqualTo(new RoundPlan.Declaration(
                         DeclarationOffer.Mode.RALLY, declaration.targetEventId(), declaration.targetOutcomeId()));
         assertThat(view.readyPlayerIds()).isEmpty();
-        assertThat(view.actionRoundProgress()).isNull();
     }
 
     @Test
@@ -293,7 +284,14 @@ class GetPlayerGameStateQueryHandlerTest {
         givenTwoSlotParticipantInPhase(Phase.ACTION_ROUND_2, 1, 2);
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
                 .willReturn(Optional.of(new PlayerGameState(
-                        gameId, playerId, "WEAVERS", List.of(new HandCard(UUID.randomUUID(), "PUSH")), null, 1, 2)));
+                        gameId,
+                        playerId,
+                        "WEAVERS",
+                        List.of(new HandCard(UUID.randomUUID(), "PUSH")),
+                        null,
+                        1,
+                        2,
+                        null)));
         given(roundPlans.findReadiness(gameId)).willReturn(Optional.of(new RoundReadiness(gameId)));
         given(specialAvailabilities.findByGameIdAndPlayerId(gameId, playerId))
                 .willReturn(Optional.of(availability(gameId, playerId, 1, 2)));
@@ -369,6 +367,19 @@ class GetPlayerGameStateQueryHandlerTest {
     }
 
     @Test
+    void waitsForThePublishedRulesBeforeServingADeal() {
+        given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
+                .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of())));
+        given(gameProjections.findByGameId(gameId))
+                .willReturn(Optional.of(new GameProjection(gameId, 1, Phase.ERA_START)));
+        given(gameProjections.objectives(gameId)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> handler.get(gameId, playerId))
+                .isInstanceOf(
+                        io.github.temporalrift.read.projection.application.port.in.GameProjectionNotReadyException
+                                .class);
+    }
+
+    @Test
     void get_readsOnlyTheCallersReport() {
         givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
 
@@ -379,91 +390,13 @@ class GetPlayerGameStateQueryHandlerTest {
     }
 
     @Test
-    void get_servesTheGamesVictoryRules() {
-        givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
-        var rules = new VictoryRules(gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, null);
-        given(victoryRules.findByGameId(gameId)).willReturn(Optional.of(rules));
-
-        assertThat(handler.get(gameId, playerId).victory()).isEqualTo(rules);
-    }
-
-    @Test
-    void get_eraPlacement_servesZeroBeforeTheFirstStandingsAndTheStoredValueAfter() {
-        givenParticipantInPhase(Phase.ACTION_ROUND_1, 2, 1);
-        var placed = new GamePlayer(UUID.randomUUID(), 3, true, null).withMatchPoints(1, new MatchPoints(5, 2));
-        given(gamePlayers.findByGameId(gameId)).willReturn(List.of(new GamePlayer(playerId, 0, true, null), placed));
-        given(victoryRules.findByGameId(gameId))
-                .willReturn(Optional.of(new VictoryRules(
-                        gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, null)));
-
-        assertThat(handler.get(gameId, playerId).players())
-                .extracting(GamePlayer::matchPoints)
-                .containsExactly(MatchPoints.ZERO, new MatchPoints(5, 2));
-    }
-
-    @Test
-    void get_totalRace_servesNoMatchPoints() {
-        givenParticipantInPhase(Phase.ACTION_ROUND_1, 2, 1);
-        given(gamePlayers.findByGameId(gameId))
-                .willReturn(List.of(new GamePlayer(playerId, 0, true, null).withMatchPoints(1, new MatchPoints(2, 1))));
-        given(victoryRules.findByGameId(gameId))
-                .willReturn(Optional.of(new VictoryRules(gameId, VictoryRules.StandingsFormat.TOTAL, null, true, 30)));
-
-        assertThat(handler.get(gameId, playerId).players())
-                .extracting(GamePlayer::matchPoints)
-                .containsOnlyNulls();
-    }
-
-    @Test
-    void get_withoutVictoryRules_servesNone() {
-        givenParticipantInPhase(Phase.ACTION_ROUND_1, 1, 1);
-        given(gamePlayers.findByGameId(gameId))
-                .willReturn(List.of(new GamePlayer(playerId, 0, true, null).withMatchPoints(1, new MatchPoints(2, 1))));
-
-        var result = handler.get(gameId, playerId);
-        assertThat(result.victory()).isNull();
-        assertThat(result.players()).extracting(GamePlayer::matchPoints).containsOnlyNulls();
-    }
-
-    @Test
-    void get_marksOnlyTheCallersBlockedAnnihilateOfThatRound() {
-        givenParticipantInPhase(Phase.ACTION_ROUND_2, 2, 2);
-        var blockedAnnihilate = special("ANNIHILATE", 1);
-        var laterAnnihilate = special("ANNIHILATE", 2);
-        given(playerSubmissions.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 2))
-                .willReturn(List.of(blockedAnnihilate, laterAnnihilate));
-        given(blockedAnnihilations.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 2))
-                .willReturn(List.of(new BlockedAnnihilation(gameId, playerId, 2, 1)));
-
-        var submissions = handler.get(gameId, playerId).mySubmissions();
-
-        assertThat(submissions)
-                .containsExactly(
-                        blockedAnnihilate.withEffect(PlayerSubmission.Effect.BLOCKED_BY_CHAIN_PROTECTION),
-                        laterAnnihilate);
-    }
-
-    private PlayerSubmission special(String specialAction, int roundNumber) {
-        return new PlayerSubmission(
-                gameId,
-                playerId,
-                2,
-                roundNumber,
-                PlayerSubmission.SubmissionWindow.ACTION,
-                PlayerSubmission.SubmissionChoice.SPECIAL,
-                null,
-                specialAction,
-                null);
-    }
-
-    @Test
     void get_participant_composesResultFromAllFourReadModels() {
         var hand = List.of(new HandCard(UUID.randomUUID(), "PUSH"));
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
                 .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", hand)));
         given(gameProjections.findByGameId(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_1)));
-        var players = List.of(new GamePlayer(playerId, 7, true, null));
+        var players = List.of(new GamePlayer(playerId, true, null));
         given(gamePlayers.findByGameId(gameId)).willReturn(players);
         var activeEvents = List.<GameActiveEvent>of();
         given(gameActiveEvents.findByGameId(gameId)).willReturn(activeEvents);
@@ -475,7 +408,7 @@ class GetPlayerGameStateQueryHandlerTest {
         assertThat(result.phase()).isEqualTo(Phase.ACTION_ROUND_1);
         assertThat(result.myFaction()).isEqualTo("ERASERS");
         assertThat(result.myHand()).isEqualTo(hand);
-        assertThat(result.myScore()).isEqualTo(7);
+        assertThat(result.objectives().mine()).isZero();
         assertThat(result.players()).isEqualTo(players);
         assertThat(result.activeEvents()).isEqualTo(activeEvents);
         assertThat(result.lastRoundSummary()).isNull();
@@ -721,7 +654,7 @@ class GetPlayerGameStateQueryHandlerTest {
     @Test
     void get_playerCurrentlyJammed_includesTheirJammedUntilRound() {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(), null, 2, 3)));
+                .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(), null, 2, 3, null)));
         given(gameProjections.findByGameId(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_2)));
         given(gamePlayers.findByGameId(gameId)).willReturn(List.of());
@@ -741,7 +674,7 @@ class GetPlayerGameStateQueryHandlerTest {
     @Test
     void get_jamFromAPastRound_isNull() {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(), null, 2, 1)));
+                .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(), null, 2, 1, null)));
         given(gameProjections.findByGameId(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_3)));
         given(gamePlayers.findByGameId(gameId)).willReturn(List.of());
@@ -784,18 +717,8 @@ class GetPlayerGameStateQueryHandlerTest {
                         Instant.parse("2026-09-16T00:00:00Z"))));
         given(gamePlayers.findByGameId(gameId)).willReturn(List.of());
         given(gameActiveEvents.findByGameId(gameId)).willReturn(List.of());
-        var band = new PublicBand(gameId, 2, UUID.randomUUID(), 2, List.of());
-        given(publicBands.findByGameIdAndEraNumber(gameId, 2)).willReturn(List.of(band));
         var submission = new PlayerSubmission(
-                gameId,
-                playerId,
-                2,
-                1,
-                PlayerSubmission.SubmissionWindow.ACTION,
-                PlayerSubmission.SubmissionChoice.CARD,
-                new PlayerSubmission.SubmittedCard(UUID.randomUUID(), "PUSH", "I", null),
-                null,
-                null);
+                gameId, playerId, 2, PlayerSubmission.SubmissionWindow.HAND_SELECTION, null, null, null);
         given(playerSubmissions.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 2))
                 .willReturn(List.of(submission));
 
@@ -809,7 +732,7 @@ class GetPlayerGameStateQueryHandlerTest {
         assertThat(result.paradoxResolutionExpiresAt()).isNull();
         assertThat(result.declarationOpen()).isFalse();
         assertThat(result.paradoxOpen()).isFalse();
-        assertThat(result.publicBands()).containsExactly(band);
+        assertThat(result.publicBands()).isEmpty();
         assertThat(result.mySubmissions()).containsExactly(submission);
         assertThat(result.terminalResult()).isNull();
     }
@@ -825,17 +748,16 @@ class GetPlayerGameStateQueryHandlerTest {
                         new GameProjection(gameId, 1, Phase.ACTION_ROUND_1, List.of(), null, 1, null, null, 0, null)));
         given(gamePlayers.findByGameId(gameId))
                 .willReturn(List.of(
-                        new GamePlayer(playerId, 0, true, null),
-                        new GamePlayer(second, 0, true, null),
-                        new GamePlayer(third, 0, true, null)));
-        given(playerSubmissions.findSubmittedPlayerIds(gameId, 1, PlayerSubmission.SubmissionWindow.ACTION, 1))
-                .willReturn(List.of(playerId, playerId));
+                        new GamePlayer(playerId, true, null),
+                        new GamePlayer(second, true, null),
+                        new GamePlayer(third, true, null)));
+        given(roundPlans.findReadiness(gameId))
+                .willReturn(Optional.of(
+                        new RoundReadiness(gameId).ready(1, 1, playerId).ready(1, 1, playerId)));
 
         var result = handler.get(gameId, playerId);
 
-        assertThat(result.actionRoundProgress().submittedCount()).isEqualTo(1);
-        assertThat(result.actionRoundProgress().totalPlayers()).isEqualTo(3);
-        assertThat(result.actionRoundProgress().pendingPlayerIds()).containsExactly(second, third);
+        assertThat(result.readyPlayerIds()).containsExactly(playerId);
         assertThat(result.paradoxResolutionProgress()).isNull();
     }
 
@@ -860,9 +782,8 @@ class GetPlayerGameStateQueryHandlerTest {
                         List.of(affected),
                         List.of(),
                         null)));
-        given(gamePlayers.findByGameId(gameId)).willReturn(List.of(new GamePlayer(playerId, 0, true, null)));
-        given(playerSubmissions.findSubmittedPlayerIds(
-                        gameId, 1, PlayerSubmission.SubmissionWindow.PARADOX_RESOLUTION, null))
+        given(gamePlayers.findByGameId(gameId)).willReturn(List.of(new GamePlayer(playerId, true, null)));
+        given(playerSubmissions.findSubmittedPlayerIds(gameId, 1, PlayerSubmission.SubmissionWindow.PARADOX_RESOLUTION))
                 .willReturn(List.of());
         given(playerSubmissions.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 1))
                 .willReturn(
@@ -871,10 +792,8 @@ class GetPlayerGameStateQueryHandlerTest {
                                 gameId,
                                 playerId,
                                 1,
-                                null,
                                 PlayerSubmission.SubmissionWindow.PARADOX_RESOLUTION,
                                 PlayerSubmission.SubmissionChoice.PASS,
-                                null,
                                 null,
                                 null)));
         given(resolutionCardOffers.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 1))
@@ -956,7 +875,7 @@ class GetPlayerGameStateQueryHandlerTest {
                 .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ERA_START)));
         given(declarationWindows.findByGameIdAndEraNumber(gameId, 2))
                 .willReturn(Optional.of(new DeclarationWindow(gameId, 2, expiresAt)));
-        given(gamePlayers.findByGameId(gameId)).willReturn(List.of(new GamePlayer(playerId, 0, true, null)));
+        given(gamePlayers.findByGameId(gameId)).willReturn(List.of(new GamePlayer(playerId, true, null)));
         given(gameActiveEvents.findByGameId(gameId)).willReturn(List.of());
         given(declarationOffers.findByGameIdAndPlayerIdAndEraNumber(gameId, playerId, 2))
                 .willReturn(
@@ -989,10 +908,10 @@ class GetPlayerGameStateQueryHandlerTest {
     @Test
     void get_pendingHandSelectionAtEraStart_reportsHandSelectionPhase() {
         var expiresAt = Instant.parse("2026-01-01T00:01:00Z");
-        var pending =
-                new PendingHandSelection(List.of(new PendingHandCard(UUID.randomUUID(), "PUSH", "I", 1)), expiresAt);
+        var pending = PendingOffers.offer(new PendingHandCard(UUID.randomUUID(), "PUSH", "I", 1), 5, expiresAt);
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
-                .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(), pending)));
+                .willReturn(Optional.of(
+                        new PlayerGameState(gameId, playerId, "ERASERS", List.of(), pending, null, null, 2)));
         given(gameProjections.findByGameId(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ERA_START)));
         given(gamePlayers.findByGameId(gameId)).willReturn(List.of());
@@ -1006,43 +925,6 @@ class GetPlayerGameStateQueryHandlerTest {
         assertThat(result.declarationOpen()).isFalse();
         assertThat(result.declarationExpiresAt()).isNull();
         assertThat(result.myEligibleDeclarationModes()).isNull();
-    }
-
-    @Test
-    void get_endedEraPlacement_usesFinalScoresForEverySeatWithAResult() {
-        givenParticipantInPhase(Phase.GAME_ENDED, 2, null);
-        var secondPlayer = UUID.randomUUID();
-        var thirdPlayer = UUID.randomUUID();
-        var fourthPlayer = UUID.randomUUID();
-        given(gamePlayers.findByGameId(gameId))
-                .willReturn(List.of(
-                        new GamePlayer(playerId, 8, true, null).withMatchPoints(1, new MatchPoints(1, 1)),
-                        new GamePlayer(secondPlayer, 6, true, null),
-                        new GamePlayer(thirdPlayer, 5, true, null).withMatchPoints(1, new MatchPoints(1, 2)),
-                        new GamePlayer(fourthPlayer, 4, true, null).withMatchPoints(1, new MatchPoints(1, 1))));
-        given(victoryRules.findByGameId(gameId))
-                .willReturn(Optional.of(new VictoryRules(
-                        gameId, VictoryRules.StandingsFormat.ERA_PLACEMENT, List.of(3, 1), false, null)));
-        var terminal = new TerminalResult(
-                gameId,
-                "ERA_LIMIT_REACHED",
-                List.of(),
-                List.of(
-                        new TerminalResult.TerminalScore(secondPlayer, "WEAVERS", 6, new MatchPoints(3, 2)),
-                        new TerminalResult.TerminalScore(playerId, "ERASERS", 8, new MatchPoints(5, 2)),
-                        new TerminalResult.TerminalScore(thirdPlayer, "PROPHETS", 5)));
-        given(terminalResults.findByGameId(gameId)).willReturn(Optional.of(terminal));
-
-        var result = handler.get(gameId, playerId);
-
-        assertThat(result.players())
-                .extracting(GamePlayer::matchPoints, GamePlayer::matchPointsEra)
-                .containsExactly(
-                        tuple(new MatchPoints(5, 2), null),
-                        tuple(new MatchPoints(3, 2), null),
-                        tuple(null, null),
-                        tuple(null, null));
-        assertThat(result.terminalResult()).isEqualTo(terminal);
     }
 
     @Test
