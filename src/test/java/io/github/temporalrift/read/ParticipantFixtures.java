@@ -1,16 +1,29 @@
-package io.github.temporalrift.read.projection.infrastructure.adapter.in.rest;
+package io.github.temporalrift.read;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.stream.IntStream;
 
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase.Result;
 import io.github.temporalrift.read.projection.domain.model.ObjectiveBoard;
+import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
+import io.github.temporalrift.read.projection.domain.model.PendingHandSelection;
 import io.github.temporalrift.read.projection.domain.model.RoundActionMode;
 
-final class ParticipantFixture {
-    private ParticipantFixture() {}
+public final class ParticipantFixtures {
+    private ParticipantFixtures() {}
 
-    static Result withRules(Result result, int maxEras) {
+    public static PendingHandSelection offer(PendingHandCard first, int keep, Instant expiresAt) {
+        var cards = IntStream.rangeClosed(1, Math.max(7, first.dealSlot()))
+                .mapToObj(slot ->
+                        slot == first.dealSlot() ? first : new PendingHandCard(UUID.randomUUID(), "PUSH", "I", slot))
+                .toList();
+        return new PendingHandSelection(cards, keep, expiresAt);
+    }
+
+    public static Result withRules(Result result, int maxEras) {
         var objectives = new ObjectiveBoard.View(
                 new ObjectiveBoard.Rules(maxEras, 1), List.of(), List.of(), null, null, null, List.of(), Map.of(), 0);
         return new Result(

@@ -14,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import io.github.temporalrift.read.ParticipantFixtures;
 import io.github.temporalrift.read.projection.application.port.in.GameProjectionNotReadyException;
 import io.github.temporalrift.read.projection.application.port.in.GetGameHistoryUseCase;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
@@ -66,7 +67,7 @@ class ProjectionControllerTest {
     }
 
     private static GetPlayerGameStateUseCase.Result result(UUID gameId, List<GamePlayer> players) {
-        return ParticipantFixture.withRules(
+        return ParticipantFixtures.withRules(
                 new GetPlayerGameStateUseCase.Result(
                         gameId, 1, Phase.LOBBY, null, List.of(), null, List.of(), players, List.of()),
                 3);

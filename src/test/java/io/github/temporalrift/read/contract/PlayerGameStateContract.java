@@ -9,7 +9,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import io.github.temporalrift.read.PendingOffers;
+import io.github.temporalrift.read.ParticipantFixtures;
 import io.github.temporalrift.read.projection.domain.model.HandCard;
 import io.github.temporalrift.read.projection.domain.model.PendingHandCard;
 import io.github.temporalrift.read.projection.domain.model.PlayerGameState;
@@ -34,7 +34,7 @@ public abstract class PlayerGameStateContract extends PortContract {
                 playerId,
                 "ERASERS",
                 List.of(new HandCard(UUID.randomUUID(), "PUSH", "II"), new HandCard(UUID.randomUUID(), "SCAN", "I")),
-                PendingOffers.offer(
+                ParticipantFixtures.offer(
                         new PendingHandCard(UUID.randomUUID(), "TRACE", "I", 9),
                         6,
                         Instant.parse("2026-08-15T00:00:00Z")),

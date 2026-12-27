@@ -260,6 +260,10 @@ class PlayerGameStateIT {
                 Map.of("gameId", gameId, "eraNumber", 1, "roundNumber", 1, "playerId", actor),
                 staleReadyId);
         awaitProcessed(staleReadyId, "projection.game-events");
+        assertNextRoundIsClean(gameId, actor, firstPlan, target);
+    }
+
+    private void assertNextRoundIsClean(UUID gameId, UUID actor, UUID firstPlan, UUID target) throws Exception {
         var nextView = stateBody(gameId, actor);
         assertThat(nextView).doesNotContain(firstPlan.toString(), target.toString());
         assertThat(objectMapper.readTree(nextView).path("readyPlayerIds").isEmpty())

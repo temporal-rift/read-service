@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import io.github.temporalrift.read.PendingOffers;
+import io.github.temporalrift.read.ParticipantFixtures;
 import io.github.temporalrift.read.projection.application.port.in.GetGameHistoryUseCase;
 import io.github.temporalrift.read.projection.application.port.in.GetPlayerGameStateUseCase;
 import io.github.temporalrift.read.projection.domain.model.CarryOverState;
@@ -64,7 +64,7 @@ class ProjectionRestMapperTest {
     }
 
     private static PlayerGameStateResponse toResponse(GetPlayerGameStateUseCase.Result result, int maxEras) {
-        return ProjectionRestMapper.toResponse(ParticipantFixture.withRules(result, maxEras));
+        return ProjectionRestMapper.toResponse(ParticipantFixtures.withRules(result, maxEras));
     }
 
     @Test
@@ -1126,7 +1126,7 @@ class ProjectionRestMapperTest {
                 Phase.HAND_SELECTION,
                 "ERASERS",
                 List.of(),
-                PendingOffers.offer(new PendingHandCard(cardInstanceId, "TRACE", "II", 9), 6, expiresAt),
+                ParticipantFixtures.offer(new PendingHandCard(cardInstanceId, "TRACE", "II", 9), 6, expiresAt),
                 List.of(),
                 List.of(),
                 List.of());

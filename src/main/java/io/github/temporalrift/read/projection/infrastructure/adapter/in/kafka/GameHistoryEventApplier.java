@@ -4,8 +4,6 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import io.github.temporalrift.asyncapi.sessionevents.GeneratedChannelContract.EraEndedPayload;
@@ -22,8 +20,6 @@ import io.github.temporalrift.read.projection.domain.port.out.GameHistoryReposit
 /** Correlates replayable facts even when their source topics deliver them in different orders. */
 @Component
 class GameHistoryEventApplier {
-
-    private static final Logger log = LoggerFactory.getLogger(GameHistoryEventApplier.class);
 
     private final GameHistoryRepository histories;
 

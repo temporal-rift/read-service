@@ -14,7 +14,7 @@ class PlayerGameStateTest {
 
     @Test
     void aPendingOfferOnlyBelongsToTheOpeningOfItsOwnEra() {
-        var offer = io.github.temporalrift.read.PendingOffers.offer(
+        var offer = io.github.temporalrift.read.ParticipantFixtures.offer(
                 new PendingHandCard(UUID.randomUUID(), "PUSH", "I", 9), 6, java.time.Instant.EPOCH);
         var state = new PlayerGameState(gameId, playerId, "ERASERS", List.of(), offer, null, null, 2);
 

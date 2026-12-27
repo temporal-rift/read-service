@@ -20,7 +20,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import io.github.temporalrift.read.PendingOffers;
+import io.github.temporalrift.read.ParticipantFixtures;
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
 import io.github.temporalrift.read.projection.domain.model.ChainStatus;
 import io.github.temporalrift.read.projection.domain.model.DeclarationOffer;
@@ -908,7 +908,7 @@ class GetPlayerGameStateQueryHandlerTest {
     @Test
     void get_pendingHandSelectionAtEraStart_reportsHandSelectionPhase() {
         var expiresAt = Instant.parse("2026-01-01T00:01:00Z");
-        var pending = PendingOffers.offer(new PendingHandCard(UUID.randomUUID(), "PUSH", "I", 1), 5, expiresAt);
+        var pending = ParticipantFixtures.offer(new PendingHandCard(UUID.randomUUID(), "PUSH", "I", 1), 5, expiresAt);
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
                 .willReturn(Optional.of(
                         new PlayerGameState(gameId, playerId, "ERASERS", List.of(), pending, null, null, 2)));

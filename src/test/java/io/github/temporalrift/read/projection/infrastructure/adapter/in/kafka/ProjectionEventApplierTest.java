@@ -102,7 +102,7 @@ import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.P
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.ProbabilityStateRevealedPayload;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PublicChainState;
 import io.github.temporalrift.asyncapi.timelineevents.GeneratedChannelContract.PublicChainStatus;
-import io.github.temporalrift.read.PendingOffers;
+import io.github.temporalrift.read.ParticipantFixtures;
 import io.github.temporalrift.read.projection.application.ProjectionRepositories;
 import io.github.temporalrift.read.projection.domain.model.CarryOverState;
 import io.github.temporalrift.read.projection.domain.model.ChainStatus;
@@ -442,7 +442,7 @@ class ProjectionEventApplierTest {
         var playerId = UUID.randomUUID();
         var existingProjection = new GameProjection(gameId, 1, Phase.ACTION_ROUND_1);
         var hand = List.of(new HandCard(UUID.randomUUID(), "PUSH"));
-        var pendingHand = PendingOffers.offer(
+        var pendingHand = ParticipantFixtures.offer(
                 new PendingHandCard(UUID.randomUUID(), "SWING", "II", 1), 5, Instant.parse("2030-01-01T00:00:00Z"));
         var existingPlayerState = new PlayerGameState(gameId, playerId, "ERASERS", hand, pendingHand, null, null, 1);
         var existingPlayer = new GamePlayer(playerId, false, "ERASERS");
@@ -762,7 +762,7 @@ class ProjectionEventApplierTest {
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
                 .willReturn(Optional.of(new PlayerGameState(gameId, playerId, "ERASERS", List.of(eraOneCard))));
 
-        var offer = PendingOffers.offer(new PendingHandCard(eraTwoCardId, "PUSH", "III", 1), 6, expiresAt);
+        var offer = ParticipantFixtures.offer(new PendingHandCard(eraTwoCardId, "PUSH", "III", 1), 6, expiresAt);
         applier.applyHandDealt(deal(playerId, 2, offer));
 
         var captor = ArgumentCaptor.forClass(PlayerGameState.class);
@@ -797,7 +797,8 @@ class ProjectionEventApplierTest {
     @Test
     void delayedDealCannotReopenSelectionDuringARoundOrReplaceANewerHand() {
         var player = UUID.randomUUID();
-        var offer = PendingOffers.offer(new PendingHandCard(UUID.randomUUID(), "PUSH", "II", 1), 4, Instant.EPOCH);
+        var offer =
+                ParticipantFixtures.offer(new PendingHandCard(UUID.randomUUID(), "PUSH", "II", 1), 4, Instant.EPOCH);
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ACTION_ROUND_1)));
 
@@ -813,7 +814,7 @@ class ProjectionEventApplierTest {
         var cardId = UUID.randomUUID();
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId)).willReturn(Optional.empty());
 
-        var offer = PendingOffers.offer(
+        var offer = ParticipantFixtures.offer(
                 new PendingHandCard(cardId, "PUSH", "II", 1), 4, Instant.parse("2026-08-15T00:00:00Z"));
         applier.applyHandDealt(deal(playerId, 1, offer));
 
@@ -825,7 +826,8 @@ class ProjectionEventApplierTest {
     @Test
     void aReplayedOfferCannotReopenASelectedHandEvenAfterTimeout() {
         var player = UUID.randomUUID();
-        var offer = PendingOffers.offer(new PendingHandCard(UUID.randomUUID(), "PUSH", "II", 9), 6, Instant.EPOCH);
+        var offer =
+                ParticipantFixtures.offer(new PendingHandCard(UUID.randomUUID(), "PUSH", "II", 9), 6, Instant.EPOCH);
         given(gameProjections.findByGameIdForUpdate(gameId))
                 .willReturn(Optional.of(new GameProjection(gameId, 2, Phase.ERA_START)));
         given(playerGameStates.findByGameIdAndPlayerId(gameId, player))
@@ -840,7 +842,7 @@ class ProjectionEventApplierTest {
     void applyHandSelected_replacesPendingPoolWithFinalGradedHand() {
         var playerId = UUID.randomUUID();
         var selectedCardId = UUID.randomUUID();
-        var pending = PendingOffers.offer(
+        var pending = ParticipantFixtures.offer(
                 new PendingHandCard(selectedCardId, "PUSH", "III", 1), 5, Instant.parse("2026-08-15T00:00:00Z"));
         given(playerGameStates.findByGameIdAndPlayerId(gameId, playerId))
                 .willReturn(Optional.of(

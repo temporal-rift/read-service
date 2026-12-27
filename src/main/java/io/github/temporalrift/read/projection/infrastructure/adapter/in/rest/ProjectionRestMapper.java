@@ -377,13 +377,9 @@ final class ProjectionRestMapper {
         return new GameResult(
                 endReason,
                 domain.winners().stream()
-                        .map(winner -> {
-                            var winType = toWinType(winner.winType());
-                            var gameWinner = new GameWinner(winner.playerId())
-                                    .faction(toFaction(winner.faction()))
-                                    .winType(winType);
-                            return gameWinner;
-                        })
+                        .map(winner -> new GameWinner(winner.playerId())
+                                .faction(toFaction(winner.faction()))
+                                .winType(toWinType(winner.winType())))
                         .toList(),
                 domain.finalScores().stream()
                         .map(score -> new FinalScore(score.objectiveMarks(), score.playerId()))
