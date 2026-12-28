@@ -117,15 +117,19 @@ class ProjectionRestMapperTest {
     }
 
     @Test
-    void toResponse_marksStallUnavailableAtConfiguredFinalEra() {
+    void toResponse_allowsStallOnlyInFirstTwoRoundsBeforeFinalEra() {
         var card = new HandCard(UUID.randomUUID(), "STALL");
 
-        var beforeFinalEra = toResponse(resultWithHand(Phase.ACTION_ROUND_2, 1, List.of(card)), 2);
-        var finalEra = toResponse(resultWithHand(Phase.ACTION_ROUND_2, 2, List.of(card)), 2);
-
-        assertThat(beforeFinalEra.getMyHand().getFirst().getIsPlayableThisRound())
-                .isTrue();
-        assertThat(finalEra.getMyHand().getFirst().getIsPlayableThisRound()).isFalse();
+        for (var phase : List.of(Phase.ACTION_ROUND_1, Phase.ACTION_ROUND_2, Phase.ACTION_ROUND_3)) {
+            var beforeFinalEra = toResponse(resultWithHand(phase, 1, List.of(card)), 2);
+            var finalEra = toResponse(resultWithHand(phase, 2, List.of(card)), 2);
+            assertThat(beforeFinalEra.getMyHand().getFirst().getIsPlayableThisRound())
+                    .as("before final era in %s", phase)
+                    .isEqualTo(phase != Phase.ACTION_ROUND_3);
+            assertThat(finalEra.getMyHand().getFirst().getIsPlayableThisRound())
+                    .as("final era in %s", phase)
+                    .isFalse();
+        }
     }
 
     @Test

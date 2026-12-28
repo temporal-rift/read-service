@@ -8,7 +8,7 @@ public record HandCard(UUID cardInstanceId, String cardType, String grade) {
         return switch (cardType) {
             case "TRACE" -> !(phase == Phase.ACTION_ROUND_1 && eraNumber == 1);
             case "JAM", "SCAN", "INTERCEPT" -> phase != Phase.ACTION_ROUND_3;
-            case "STALL" -> eraNumber < maxEras;
+            case "STALL" -> eraNumber < maxEras && (phase == Phase.ACTION_ROUND_1 || phase == Phase.ACTION_ROUND_2);
             case "STABILIZE", "DETONATE" ->
                 phase != Phase.ACTION_ROUND_1 && phase != Phase.ACTION_ROUND_2 && phase != Phase.ACTION_ROUND_3;
             default -> true;
